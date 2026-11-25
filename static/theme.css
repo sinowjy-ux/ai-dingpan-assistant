@@ -79,3 +79,10 @@ footer { color: var(--faint) !important; }
 
 nav.top .theme { background: var(--panel2) !important; border: 1px solid var(--line) !important; color: var(--ink) !important; border-radius: 7px; padding: 3px 6px; font-size: 12.5px; }
 nav.top .seg { flex-wrap: wrap; } nav.top .seg a, nav.top .brand { white-space: nowrap; }
+
+/* 导航里的“📱 手机控制”入口；右上角小圆点 = 正在连着的手机数 */
+nav.top a.phone { color: var(--ink) !important; text-decoration: none; background: var(--panel2) !important; border: 1px solid var(--line) !important;
+  border-radius: 7px; padding: 3px 10px !important; font-size: 12.5px; white-space: nowrap; position: relative; }
+nav.top a.phone.on { border-color: var(--accent) !important; color: var(--accent) !important; }
+nav.top a.phone b { position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px; border-radius: 99px; background: var(--good);
+  color: #fff; font: 700 10px/16px var(--f-num); text-align: center; padding: 0 4px; }

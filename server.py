@@ -16,6 +16,8 @@ if sys.stdout is None or sys.stderr is None:
     sys.stderr = sys.stderr or _logf
 import analysis  # noqa: E402
 import demo_mask  # noqa: E402
+import remote  # noqa: E402
+import sync  # noqa: E402
 import subprocess  # noqa: E402
 import threading  # noqa: E402
 import time  # noqa: E402
@@ -167,11 +169,73 @@ try:
 except (OSError, ValueError):
     APP_VERSION = {"version": "dev", "channel": "开发版", "build": "", "short": "开发版"}
 PORT = int(os.environ.get("PORT", 8765))
+sync.HOOKS.update(scan_status=scan_status, review=_review, scan_out=SCAN_OUT, user_file=USER_FILE)
+MK_NAME = {"cn": "A股", "us": "美股"}
+OPEN_PAGES = {"/": "个股研判", "/index.html": "个股研判", "/dashboard.html": "统计", "/review.html": "每日复盘",
+              "/monitor.html": "AI 盯盘", "/screener.html": "主力选股"}
+
+
+def size_name(n):
+    return {0: "全市场"}.get(int(n), "前 %s 只" % n)
 
 
 class Handler(SimpleHTTPRequestHandler):
+    remote = False        # True：来自手机（局域网端口，已配对）
+    device = None
+
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=STATIC, **kw)
+
+    def _local_host(self):
+        """请求的 Host 必须是本机地址（防止恶意网页用 DNS 重绑定读取配对码）。"""
+        h = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        return h in ("127.0.0.1", "localhost", "::1")
+
+    def _act(self, text):
+        """把一次操作广播给所有打开的页面（手机上做的操作电脑上会提示，反之亦然）。"""
+        who = ("📱 " + self.device["name"]) if (self.remote and self.device) else "💻 电脑"
+        if demo_mask.enabled():
+            text = demo_mask.mask(text)
+        sync.publish("action", text=text, who=who, src="phone" if self.remote else "pc",
+                     cid=self.headers.get("X-AIDP-Client", ""))
+
+    def _events(self, u):
+        """实时同步通道（Server-Sent Events）：先发一份当前状态，之后有变化就推送。"""
+        sub = sync.subscribe()
+        dh = getattr(self, "device_hash", None)
+        if dh:
+            remote.connected(dh, 1)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("X-Accel-Buffering", "no")
+            self.end_headers()
+
+            def send(ev):
+                if demo_mask.enabled():
+                    ev = demo_mask.mask(ev)
+                self.wfile.write(("data: %s\n\n" % json.dumps(ev, ensure_ascii=False)).encode("utf-8"))
+                self.wfile.flush()
+            send({"type": "hello", "state": sync.current(), "recent": sync.recent(), "remote": self.remote,
+                  "device": (self.device or {}).get("name")})
+            while True:
+                try:
+                    ev = sub.get(timeout=15)
+                except Exception:  # noqa: BLE001  队列空：发心跳，顺便检查连接还在不在
+                    ev = None
+                if self.remote and (not remote.running() or not remote.valid(dh)):
+                    break       # 手机控制已关闭，或这台设备被移除
+                if ev is None:
+                    self.wfile.write(b": ping\n\n")
+                    self.wfile.flush()
+                else:
+                    send(ev)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            pass
+        finally:
+            sync.unsubscribe(sub)
+            if dh:
+                remote.connected(dh, -1)
 
     def end_headers(self):
         # 页面和脚本每次都向后台确认是否有新版本（没变时返回 304，仍用缓存），升级后不会继续用旧脚本
@@ -222,7 +286,17 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if u.path == "/api/screener/run":
             started = start_scan()
+            if started:
+                self._act("开始更新行情并扫描（主力选股）")
             return self._json(200, {"started": started, **scan_status()})
+        if u.path == "/api/sync/events":
+            return self._events(u)
+        if u.path == "/api/sync/state":
+            return self._json(200, {"state": sync.current(), "recent": sync.recent(), "remote": self.remote})
+        if u.path == "/api/remote":
+            if self.remote or not self._local_host():
+                return self._json(403, {"error": "手机端不能查看配对信息"})
+            return self._json(200, remote.status())
         if u.path == "/api/screener/status":
             return self._json(200, scan_status())
         if u.path == "/api/version":
@@ -255,6 +329,8 @@ class Handler(SimpleHTTPRequestHandler):
                 capital=float(q.get("capital", 100000)), risk_pct=float(q.get("risk", 1)),
                 max_pos_pct=float(q.get("maxpos", 20)), lot=q.get("lot") or None,
                 peers_str=q.get("peers", ""), as_of=(q.get("asof") or "").strip() or None)
+            m = res.get("meta", {})
+            self._act("研判 %s（%s）" % (m.get("cn_name") or m.get("name") or "", m.get("code", "")))
             try:     # 每次研判都存一条记录（统计页可按天查询、删除）
                 from journal import db
                 db.save_analysis(res, {k: q.get(k, "") for k in ("capital", "risk", "maxpos", "lot", "peers", "asof")})
@@ -293,7 +369,10 @@ class Handler(SimpleHTTPRequestHandler):
                     "cards": E.cards(mk), "order": E.MARKETS[mk]["order"],
                     "phase": M.trading_phase(market=mk), "cn_time": M.now_local(mk).strftime("%Y-%m-%d %H:%M:%S")})
             if name == "refresh":
-                return self._json(200, {"started": M.refresh_snapshot(mk, n)})
+                ok = M.refresh_snapshot(mk, n)
+                if ok:
+                    self._act("开始下载分时数据（%s · %s）" % (MK_NAME[mk], size_name(n)))
+                return self._json(200, {"started": ok})
             if name == "replay":
                 if not M.snapshot(mk, n):
                     return self._json(404, {"error": "这个组合还没有分时数据，请先点“下载数据”"})
@@ -303,12 +382,17 @@ class Handler(SimpleHTTPRequestHandler):
                 r = live.series(q["code"]) if q.get("live") else M.series(q["date"], q["code"], mk, n)
                 return self._json(200 if r else 404, r or {"error": "没有这只股票的分时"})
             if name == "live/start":
-                return self._json(200, {"started": live.start(n), **live.state(10 ** 9)})
+                ok = live.start(n)
+                if ok:
+                    self._act("开始实盘盯盘（%s · %s）" % (MK_NAME[mk], size_name(n)))
+                return self._json(200, {"started": ok, **live.state(10 ** 9)})
             if name == "live/stop":
                 live.stop()
+                self._act("停止实盘盯盘（%s）" % MK_NAME[mk])
                 return self._json(200, live.state(10 ** 9))
             if name == "live/notify":
                 live.notify = q.get("on") == "1"
+                self._act("%s电脑弹窗提醒（%s）" % ("打开" if live.notify else "关闭", MK_NAME[mk]))
                 return self._json(200, {"notify": live.notify})
             if name == "live":
                 return self._json(200, live.state(int(q.get("since", 0))))
@@ -332,11 +416,13 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, {"methods": db.method_stats(q.get("from"), q.get("to"), q.get("source"))})
             if name == "db/save_screener":
                 r = tracker.save_screener()
+                self._act("把主力选股结果存入数据库")
                 threading.Thread(target=run_eval, daemon=True).start()
                 return self._json(200, r)
             if name == "db/save_monitor":
                 mk = q.get("market", "cn")
                 r = tracker.save_monitor(q["date"], mk, int(q.get("n", 1500)))
+                self._act("把 %s 的盯盘回放信号存入数据库（%s）" % (q["date"], MK_NAME.get(mk, mk)))
                 threading.Thread(target=run_eval, daemon=True).start()
                 return self._json(200, r)
             if name == "db/evaluate":
@@ -344,7 +430,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, T.evaluate(log=lambda m: None))
             if name == "db/favorite":
                 item = body.get("item") or q
-                db.set_favorite(item, on=str(q.get("on", "1")) not in ("0", "false", "False"))
+                on = str(q.get("on", "1")) not in ("0", "false", "False")
+                db.set_favorite(item, on=on)
+                self._act("%s %s" % ("收藏" if on else "取消收藏", item.get("name") or item.get("code", "")))
                 return self._json(200, {"ok": True})
             if name == "db/analyses":
                 return self._json(200, {"analyses": db.analyses(int(q.get("limit", 100)), q.get("date"), q.get("code"))})
@@ -357,12 +445,18 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json(200, {"from": a, "to": b, "counts": db.count_range(a, b, what)})
                 if u.path and self.command != "POST":
                     return self._json(405, {"error": "删除请用 POST"})
-                return self._json(200, {"from": a, "to": b, "deleted": db.delete_range(a, b, what)})
+                if self.remote:
+                    return self._json(403, {"error": "为了安全，删除数据只能在电脑上操作"})
+                r = db.delete_range(a, b, what)
+                self._act("删除了 %s 至 %s 的数据" % (a, b))
+                return self._json(200, {"from": a, "to": b, "deleted": r})
             if name == "review":
                 r = db.get_review(q.get("date"))
                 return self._json(200 if r else 404, r or {"error": "还没有复盘，请点“生成今日复盘”"})
             if name == "review/build":
                 ok = start_review()
+                if ok:
+                    self._act("开始生成今日复盘")
                 return self._json(200, {**_review, "accepted": ok})
             if name == "review/status":
                 return self._json(200, _review)
@@ -382,8 +476,20 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(400, {"error": "请求格式错误"})
         if demo_mask.enabled() and isinstance(body.get("item"), dict) and "code" in body["item"]:
             body["item"]["code"] = demo_mask.unmask_code(body["item"]["code"])
+        if u.path.startswith("/api/remote"):
+            return self._remote_conf(u, body)
+        if u.path == "/api/sync/open":
+            # 在电脑上打开某个页面（手机上点“在电脑上打开”）：只允许本程序自己的页面
+            path = str(body.get("path", ""))
+            page = urllib.parse.urlparse(path).path
+            if not path.startswith("/") or path.startswith("//") or page not in OPEN_PAGES:
+                return self._json(400, {"error": "不支持的页面"})
+            label = str(body.get("label", ""))[:60] or OPEN_PAGES[page]
+            self._act("在电脑上打开：%s" % label)
+            sync.publish("open", path=path, label=label, cid=self.headers.get("X-AIDP-Client", ""))
+            return self._json(200, {"ok": True})
         if u.path == "/api/shutdown":
-            if self.client_address[0] not in ("127.0.0.1", "::1"):
+            if self.remote or self.client_address[0] not in ("127.0.0.1", "::1"):
                 return self._json(403, {"error": "只允许本机"})
             self._json(200, {"ok": True})
             threading.Thread(target=lambda: (time.sleep(0.3), os._exit(0)), daemon=True).start()
@@ -395,6 +501,7 @@ class Handler(SimpleHTTPRequestHandler):
                 d = load_user()
                 d["recent"] = []
                 save_user(d)
+            self._act("清空最近研判")
             return self._json(200, d)
         keep = ("code", "market", "name", "capital", "risk", "maxpos", "lot", "peers", "asof")
         item = {k: str(body.get(k, ""))[:80] for k in keep}
@@ -409,13 +516,117 @@ class Handler(SimpleHTTPRequestHandler):
             elif u.path == "/api/user/watch":
                 if body.get("action") == "remove":
                     d["watchlist"] = [x for x in d["watchlist"] if not same(x, item)]
+                    act = "移出自选 %s" % (item["name"] or item["code"])
                 elif not any(same(x, item) for x in d["watchlist"]):
                     item["added"] = time.strftime("%Y-%m-%d")
                     d["watchlist"].append({k: item[k] for k in ("code", "market", "name", "added")})
+                    act = "加入自选 %s" % (item["name"] or item["code"])
+                else:
+                    act = None
             else:
                 return self._json(404, {"error": "未知接口"})
             save_user(d)
+        if u.path == "/api/user/watch" and act:
+            self._act(act)
         return self._json(200, d)
+
+    def _remote_conf(self, u, body):
+        """手机控制的设置：只能在电脑本机上改。"""
+        if self.remote or self.client_address[0] not in ("127.0.0.1", "::1") or not self._local_host():
+            return self._json(403, {"error": "手机控制的设置只能在电脑上修改"})
+        if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            return self._json(415, {"error": "请求格式错误"})     # 挡住其他网站用普通表单偷偷提交
+        if u.path == "/api/remote/enable":
+            on = bool(body.get("on"))
+            ok = remote.set_enabled(on, RemoteHandler)
+            self._act("%s手机控制" % ("开启" if on else "关闭"))
+            return self._json(200 if ok else 500, {**remote.status(), "ok": ok})
+        if u.path == "/api/remote/reset":
+            remote.reset_code()
+            self._act("重置了手机配对码（已配对的手机需要重新扫码）")
+            return self._json(200, remote.status())
+        if u.path == "/api/remote/forget":
+            remote.forget(str(body.get("id", "")))
+            return self._json(200, remote.status())
+        return self._json(404, {"error": "未知接口"})
+
+
+UNPAIRED_PAGE = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>连接电脑 · AI 盯盘助手</title>
+<style>:root{color-scheme:dark}body{margin:0;background:#090D12;color:#E6EDF3;font:15px/1.7 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+.w{max-width:420px;margin:0 auto;padding:48px 20px}h1{font-size:22px;margin:0 0 6px}p{color:#9aabbf}
+form{display:flex;gap:8px;margin-top:18px}input{flex:1;min-width:0;font:600 18px ui-monospace,Menlo,monospace;letter-spacing:2px;text-transform:uppercase;
+padding:10px 12px;border-radius:10px;border:1px solid #1E2834;background:#141B24;color:#E6EDF3}
+button{font:inherit;font-weight:700;padding:10px 16px;border:0;border-radius:10px;background:#5B8DEF;color:#fff}
+.err{color:#F0605A;font-weight:600}ol{padding-left:20px;color:#9aabbf}</style></head><body><div class="w">
+<h1>📱 连接电脑上的 AI 盯盘助手</h1>%s
+<ol><li>在电脑上打开 AI 盯盘助手，点右上角“📱 手机控制”。</li><li>用手机相机扫描电脑上显示的二维码，<br>或者在下面输入电脑上显示的配对码。</li></ol>
+<form method="get" action="/"><input name="k" placeholder="配对码，如 ABCDE-FGHJK" autocomplete="off" autocapitalize="characters" required>
+<button>连接</button></form><p style="font-size:13px;margin-top:22px">手机和电脑需要连同一个 Wi-Fi。数据只在你的电脑上，不经过任何外部服务器。</p>
+</div></body></html>"""
+
+
+class RemoteHandler(Handler):
+    """局域网端口（手机用）：每个请求都要已配对的设备凭证。"""
+    remote = True
+
+    def _pair_or_auth(self):
+        u = urllib.parse.urlparse(self.path)
+        k = urllib.parse.parse_qs(u.query).get("k", [""])[0]
+        if k:
+            token = remote.pair(k, self.client_address[0], self.headers.get("User-Agent", ""))
+            if not token:
+                return self._unpaired("配对码不对，请对照电脑上显示的重新输入（不区分大小写）。")
+            self.send_response(302)
+            self.send_header("Set-Cookie", "%s=%s; Max-Age=31536000; Path=/; HttpOnly; SameSite=Lax" % (remote.COOKIE, token))
+            self.send_header("Location", "/m.html")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            h, d = remote.device_from({"Cookie": "%s=%s" % (remote.COOKIE, token)})
+            self.device = d
+            self._act("已连接（新配对）")
+            return False
+        h, d = remote.device_from(self.headers)
+        if not d:
+            if u.path.startswith("/api/"):
+                self._json(401, {"error": "这台手机还没有配对，或已被电脑移除。请重新扫描电脑上的二维码。", "unpaired": True})
+            else:
+                self._unpaired()
+            return False
+        self.device, self.device_hash = d, h
+        remote.touch(h, self.client_address[0])
+        if u.path.startswith("/api/") and u.path != "/api/sync/events" and not self.headers.get("X-AIDP-Client"):
+            # 本程序的页面发请求都会带这个头；其他网站的链接或表单带不了（跨站请求不能自定义请求头）
+            self._json(403, {"error": "请从手机版页面操作"})
+            return False
+        if u.path in ("/", "/index.html") and "desktop" not in u.query and "code" not in u.query:
+            self.send_response(302)      # 手机打开首页时进入手机版
+            self.send_header("Location", "/m.html")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return False
+        return True
+
+    def _unpaired(self, err=""):
+        body = (UNPAIRED_PAGE % ('<p class="err">%s</p>' % err if err else "<p>这台手机还没有和电脑配对。</p>")).encode("utf-8")
+        self.send_response(401 if err else 200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        return False
+
+    def do_GET(self):
+        if self._pair_or_auth():
+            super().do_GET()
+
+    def do_POST(self):
+        if self._pair_or_auth():
+            super().do_POST()
+
+    def do_HEAD(self):
+        if self._pair_or_auth():
+            super().do_HEAD()
 
 
 if __name__ == "__main__":
@@ -423,4 +634,8 @@ if __name__ == "__main__":
         APP_VERSION["version"], APP_VERSION["channel"], APP_VERSION["build"], PORT), flush=True)
     if os.environ.get("NO_SCHEDULER") != "1":
         threading.Thread(target=scheduler, daemon=True).start()
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    sync.start_watcher()
+    remote.autostart(RemoteHandler)      # 上次开着手机控制，就自动再开（手机打开即自动重连）
+    srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    srv.daemon_threads = True
+    srv.serve_forever()

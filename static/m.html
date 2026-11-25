@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<script>document.documentElement.dataset.theme=localStorage.getItem("aidp_theme")||"dark"</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AI盯盘">
+<meta name="theme-color" content="#090D12">
+<title>AI 盯盘助手 · 手机版</title>
+<link rel="stylesheet" href="/common.css">
+<link rel="stylesheet" href="/theme.css">
+<style>
+html,body{overscroll-behavior-y:contain}
+body{font-size:15px;-webkit-tap-highlight-color:transparent;padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+.mh{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
+  background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.mh b{font-size:16px;font-weight:800} .mh .sp{flex:1}
+.conn{font-size:12px;color:var(--ink2);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.conn i{width:8px;height:8px;border-radius:50%;background:var(--bad)} .conn.on i{background:var(--good)}
+main{padding:4px 16px 16px;max-width:680px;margin:0 auto}
+section[hidden]{display:none}
+h3{font-size:15px;margin:18px 0 8px;display:flex;align-items:center;gap:8px}
+h3 .sp{flex:1}
+.card{margin-top:10px;padding:14px}
+.row{display:flex;align-items:center;gap:10px}
+.row .sp{flex:1}
+.k{font-size:12px;color:var(--ink2)}
+.big{font:700 20px var(--f-num)}
+.btn{padding:11px 16px;font-size:15px;border-radius:10px}
+.btn.wide{width:100%}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.seg2{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg2 button{flex:1;border:0;background:none;color:var(--ink);padding:8px 0;border-radius:8px;font-weight:600}
+.seg2 button.on{background:var(--accent);color:#fff}
+select,input[type=text]{font-size:16px!important;padding:9px 10px!important;border-radius:10px!important}
+.st{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.st:last-child{border-bottom:0}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.badge.go{color:var(--good);border-color:color-mix(in srgb,var(--good) 50%,transparent);background:color-mix(in srgb,var(--good) 10%,transparent)}
+.badge.wait{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 50%,transparent)}
+.badge.err{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 50%,transparent)}
+.sig{padding:10px 0;border-bottom:1px solid var(--line)}
+.sig .t{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.sig .t b{font-size:15px}
+.sig .m{font-size:12.5px;color:var(--ink2);margin-top:2px}
+.sig .more{font-size:12.5px;color:var(--ink2);margin-top:6px;display:none;background:var(--panel2);border-radius:8px;padding:8px 10px}
+.sig.open .more{display:block}
+.g{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;font:800 12px var(--f-num);color:#fff;flex:none}
+.g.A{background:var(--up)} .g.B{background:var(--warn)} .g.C{background:var(--faint,#4A5563)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:99px;padding:5px 12px;font-size:13px;white-space:nowrap}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.log{font:12px/1.6 var(--f-num);color:var(--ink2);background:var(--term,#070A0E);border-radius:8px;padding:8px 10px;white-space:pre-wrap;max-height:160px;overflow:auto;margin-top:8px}
+.sum{white-space:pre-line;line-height:1.85;font-size:14.5px}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.kv div{background:var(--panel2);border-radius:8px;padding:8px 10px}
+.kv .v{font:700 15px var(--f-num)}
+.wl{display:grid;grid-template-columns:1fr auto auto;gap:4px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.x{border:0;background:none;color:var(--ink2);font-size:18px;padding:0 4px}
+.acts div{font-size:13px;padding:6px 0;border-bottom:1px dashed var(--line)}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(5,1fr);
+  background:color-mix(in srgb,var(--panel) 94%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabbar button{border:0;background:none;color:var(--ink2);padding:8px 0 7px;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:1px;position:relative}
+.tabbar button i{font-style:normal;font-size:19px;line-height:1.2}
+.tabbar button.on{color:var(--accent)}
+.tabbar button em{position:absolute;top:4px;left:calc(50% + 8px);min-width:16px;height:16px;border-radius:99px;background:var(--up);color:#fff;font:700 10px/16px var(--f-num);font-style:normal;padding:0 4px}
+.banner{position:fixed;left:12px;right:12px;top:calc(56px + env(safe-area-inset-top));z-index:40;background:var(--panel);border:1.5px solid var(--gold);
+  border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35);display:flex;gap:10px;align-items:center}
+.banner .sp{flex:1}
+.empty{padding:22px 10px}
+.toast{bottom:calc(76px + env(safe-area-inset-bottom))!important;max-width:92vw;text-align:center}
+.modal .box{margin:16px}
+</style>
+</head>
+<body>
+<header class="mh">
+  <b>AI 盯盘助手</b><span class="sp"></span>
+  <span class="conn" id="conn"><i></i><span>连接中…</span></span>
+</header>
+<div class="banner" id="banner" hidden></div>
+
+<main>
+  <!-- 概览 -->
+  <section id="t-home">
+    <h3>电脑上的状态<span class="sp"></span><span class="k" id="h-time"></span></h3>
+    <div class="card" id="h-status"><div class="empty">正在连接电脑…</div></div>
+    <h3>数据库</h3>
+    <div class="card"><div class="kv" id="h-db"></div></div>
+    <h3>最近的操作<span class="sp"></span><span class="k">电脑和手机上的操作都会同步到这里</span></h3>
+    <div class="card acts" id="h-acts"><div class="dim">暂无</div></div>
+    <div class="card" style="font-size:13px;color:var(--ink2)">
+      数据只在你的电脑上，手机通过同一个 Wi-Fi 直接连电脑。电脑上的程序需要一直开着（电脑不要休眠）。<br>
+      <a href="/?desktop=1">打开电脑版页面</a> · 想在电脑屏幕上看完整图表，点各页面里的“在电脑上打开”。
+    </div>
+  </section>
+
+  <!-- AI 盯盘 -->
+  <section id="t-live" hidden>
+    <h3>AI 盯盘 · 实盘<span class="sp"></span><button class="chip" data-open="/monitor.html" data-label="AI 盯盘">🖥 在电脑上打开</button></h3>
+    <div class="seg2" id="l-mk"><button data-v="cn">A股</button><button data-v="us">美股</button></div>
+    <div class="card">
+      <div class="row"><span class="badge" id="l-badge">—</span><span class="k" id="l-phase"></span><span class="sp"></span><span class="num" id="l-idx"></span></div>
+      <div class="row" style="margin-top:10px"><span class="k">扫描范围</span><span class="sp"></span>
+        <select id="l-n"><option value="1500">前 1500 只</option><option value="3000">前 3000 只</option><option value="0">全市场</option></select></div>
+      <div class="kv"><div><div class="k">信号</div><div class="v" id="l-total">0</div></div><div><div class="k">命中（A/B 级）</div><div class="v gold" id="l-hits">0</div></div></div>
+      <div class="btns"><button class="btn" id="l-start">◉ 开始盯盘</button><button class="btn ghost" id="l-notify">电脑弹窗：开</button></div>
+      <div class="log" id="l-log" hidden></div>
+    </div>
+    <h3>信号<span class="sp"></span><button class="chip on" id="l-only">只看命中</button><button class="chip" id="l-sound">🔔 声音：关</button></h3>
+    <div class="card" id="l-sigs" style="padding-top:4px;padding-bottom:4px"><div class="empty">还没有信号</div></div>
+  </section>
+
+  <!-- 主力选股 -->
+  <section id="t-scr" hidden>
+    <h3>主力选股<span class="sp"></span><button class="chip" data-open="/screener.html" data-label="主力选股">🖥 在电脑上打开</button></h3>
+    <div class="card">
+      <div class="row"><div><div class="k">数据日期</div><div class="big" id="s-date">—</div></div><span class="sp"></span>
+        <div style="text-align:right"><div class="k">大盘环境</div><div id="s-reg">—</div></div></div>
+      <div class="k" id="s-gen" style="margin-top:6px"></div>
+      <button class="btn wide" id="s-run" style="margin-top:10px">↻ 更新行情并扫描</button>
+      <div class="log" id="s-log" hidden></div>
+    </div>
+    <h3>当日信号<span class="sp"></span><span class="k" id="s-n"></span></h3>
+    <div class="chips" id="s-chips"></div>
+    <div class="card" id="s-list" style="padding-top:4px;padding-bottom:4px"><div class="empty">还没有扫描结果</div></div>
+  </section>
+
+  <!-- 每日复盘 -->
+  <section id="t-rev" hidden>
+    <h3>每日复盘<span class="sp"></span><button class="chip" data-open="/review.html" data-label="每日复盘">🖥 在电脑上打开</button></h3>
+    <div class="card">
+      <div class="row"><div><div class="k" id="r-kind">—</div><div class="big" id="r-date">—</div></div><span class="sp"></span><span class="k" id="r-created"></span></div>
+      <button class="btn wide" id="r-build" style="margin-top:10px">生成 / 更新今日复盘</button>
+      <div class="log" id="r-log" hidden></div>
+    </div>
+    <div class="card"><div class="sum" id="r-sum"><span class="dim">还没有复盘</span></div></div>
+    <h3 id="r-out-h" hidden>明日要点</h3>
+    <div class="card" id="r-out" hidden></div>
+  </section>
+
+  <!-- 个股研判 + 自选 -->
+  <section id="t-stock" hidden>
+    <h3>个股研判<span class="sp"></span><button class="chip" id="a-open">🖥 在电脑上打开</button></h3>
+    <form class="card" id="a-form">
+      <div class="row"><input type="text" id="a-code" placeholder="代码：600519 / 0700 / AAPL" autocomplete="off" autocapitalize="characters" style="flex:1;min-width:0" required>
+        <select id="a-mk"><option>A股</option><option>港股</option><option>纳斯达克</option><option>道琼斯</option><option>纽交所</option></select></div>
+      <button class="btn wide" id="a-go" style="margin-top:10px">生成研判（约 5–20 秒）</button>
+    </form>
+    <div id="a-out"></div>
+    <h3>自选 / 收藏<span class="sp"></span><span class="k">和电脑同步</span></h3>
+    <div class="card" id="w-list" style="padding-top:4px;padding-bottom:4px"><div class="empty">还没有自选</div></div>
+    <h3>最近研判</h3>
+    <div class="chips" id="a-recent"></div>
+  </section>
+</main>
+
+<nav class="tabbar" id="tabs">
+  <button data-t="home"><i>⌂</i>概览</button>
+  <button data-t="live"><i>∿</i>盯盘<em id="tb-live" hidden></em></button>
+  <button data-t="scr"><i>◎</i>选股</button>
+  <button data-t="rev"><i>▤</i>复盘</button>
+  <button data-t="stock"><i>☆</i>个股</button>
+</nav>
+
+<script src="/sync.js"></script>
+<script src="/common.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
+const fx = (x, d = 2) => x == null || isNaN(x) ? "—" : Number(x).toFixed(d);
+const MKN = {cn: "A股", us: "美股"};
+const LAB = {idle: "未启动", waiting: "等待开盘", loading: "补算中", running: "盯盘中", lunch: "午间休市", done: "已收工", stopped: "已停止", error: "出错"};
+const PHASE = {open: "交易中", lunch: "午休", pre: "盘前", closed: "已收盘"};
+const ACTIVE = ["waiting", "loading", "running", "lunch"];
+let TAB = ls("aidp_m_tab") || "home";
+
+// ---------------- 标签页 ----------------
+function show(t) {
+  TAB = t; ls("aidp_m_tab", t);
+  document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "t-" + t);
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+  window.scrollTo(0, 0);
+  ({live: pollLive, scr: loadScr, rev: loadRev, stock: loadUser}[t] || renderHome)();
+}
+$("#tabs").onclick = e => { const b = e.target.closest("button"); if (b) show(b.dataset.t); };
+
+// ---------------- 连接状态 ----------------
+SYNC.on(ev => {
+  if (ev.type === "conn") {
+    $("#conn").classList.toggle("on", ev.online);
+    $("#conn span").textContent = ev.online ? "已连接电脑 · 实时同步" : "连接中断，正在重连…";
+    if (!ev.online) checkPaired();
+  }
+  if (ev.type === "action" || ev.type === "hello") renderActs();
+});
+async function checkPaired() {
+  try { await api("/api/sync/state"); } catch (e) {
+    if (/配对|移除/.test(e.message)) { location.href = "/"; }   // 被电脑移除或配对码已重置：回到配对页
+  }
+}
+
+// ---------------- 概览 ----------------
+function renderHome() {
+  const s = SYNC.state; if (!s || !s.live) return;
+  const lv = mk => { const l = s.live[mk], a = ACTIVE.includes(l.status);
+    return `<div class="st"><b>${MKN[mk]}实盘</b><span class="k">${a ? `${l.n ? "前 " + l.n + " 只" : "全市场"} · 信号 ${l.total} · 命中 <b class="gold">${l.hits}</b>` : (l.total ? `今日信号 ${l.total}，命中 ${l.hits}` : "")}</span>
+      <span class="badge ${a ? "go" : l.status === "error" ? "err" : ""}">${LAB[l.status] || l.status}</span></div>`; };
+  const sc = s.scan, rv = s.review;
+  $("#h-status").innerHTML = lv("cn") + lv("us") +
+    `<div class="st"><b>主力选股</b><span class="k">${sc.running ? "开始于 " + esc(sc.started || "") : sc.generated ? "上次 " + esc(sc.generated.slice(5, 16)) : "还没有扫描"}</span>
+      <span class="badge ${sc.running ? "wait" : ""}">${sc.running ? "扫描中" : sc.exit && sc.exit !== 0 ? "上次失败" : "空闲"}</span></div>` +
+    `<div class="st"><b>每日复盘</b><span class="k">${rv.latest ? esc(rv.latest.date + " " + rv.latest.kind) : "还没有复盘"}</span>
+      <span class="badge ${rv.running ? "wait" : ""}">${rv.running ? "生成中" : "空闲"}</span></div>` +
+    (s.building && s.building.length ? `<div class="st"><b>分时下载</b><span class="k">${s.building.map(b => { const [m, n] = b.split(":"); return MKN[m] + (n === "0" ? "全市场" : n); }).join("、")}</span><span class="badge wait">下载中</span></div>` : "") +
+    `<div class="btns"><button class="btn" onclick="show('live')">去盯盘</button><button class="btn ghost" onclick="show('stock')">个股研判</button></div>`;
+  const d = s.db || {};
+  $("#h-db").innerHTML = [["选股 / 盯盘记录", d.picks], ["复盘", d.reviews], ["研判记录", d.analyses], ["收藏", d.favorites]]
+    .map(([k, v]) => `<div><div class="k">${k}</div><div class="v">${v ?? "—"}</div></div>`).join("");
+  $("#h-time").textContent = "北京时间 " + bjNow("time").slice(0, 5);
+}
+function renderActs() {
+  const a = SYNC.recent.slice().reverse().slice(0, 12);
+  $("#h-acts").innerHTML = a.length ? a.map(e => `<div><span class="dim num">${esc(e.ts)}</span> ${esc(e.who)}：${esc(e.text)}</div>`).join("") : `<div class="dim">暂无</div>`;
+}
+SYNC.watch(s => s, () => { if (TAB === "home") renderHome(); }, true);
+
+// ---------------- 命中提醒（任何市场有新命中都提醒，哪个标签页都会弹） ----------------
+let SOUND = ls("aidp_m_sound") === "1", actx = null;
+function beep() {
+  if (!SOUND) return;
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; o.connect(g); g.connect(actx.destination);
+    g.gain.setValueAtTime(0.15, actx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.5); o.start(); o.stop(actx.currentTime + 0.5);
+  } catch (e) { /* 忽略 */ }
+}
+let unseen = 0;
+SYNC.watch(s => ({cn: s.live.cn.hits, us: s.live.us.hits}), (v, old) => {
+  if (!old) return;
+  for (const mk of ["cn", "us"]) {
+    if (v[mk] > old[mk]) {
+      const h = SYNC.state.live[mk].last_hit; if (!h) continue;
+      unseen += v[mk] - old[mk];
+      $("#banner").innerHTML = `<span class="g ${esc(h.grade)}">${esc(h.grade)}</span><div><b>★ ${MKN[mk]}命中 ${esc(h.name)}</b>
+        <div class="k">${esc(h.time)} ${esc(h.strategy_name)} · ${fx(h.price)} · 纪律分 ${esc(h.score)} · 止损 ${fx(h.stop)}</div></div><span class="sp"></span><button class="x">×</button>`;
+      $("#banner").hidden = false; $("#banner").dataset.mk = mk;
+      clearTimeout($("#banner")._t); $("#banner")._t = setTimeout(() => $("#banner").hidden = true, 15000);
+      if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+      beep();
+    }
+  }
+  $("#tb-live").hidden = !unseen || TAB === "live"; $("#tb-live").textContent = unseen;
+});
+$("#banner").onclick = e => { $("#banner").hidden = true; if (!e.target.closest(".x")) { MK = $("#banner").dataset.mk || MK; ls("aidp_m_mk", MK); show("live"); } };
+
+// ---------------- 实盘盯盘 ----------------
+let MK = ls("aidp_m_mk") || "cn", sigs = [], since = 0, sigMk = null, ONLY = ls("aidp_m_only") !== "0", LST = null, liveTimer = null;
+$("#l-n").value = ls("aidp_m_n") || "1500";
+function setMk() { document.querySelectorAll("#l-mk button").forEach(b => b.classList.toggle("on", b.dataset.v === MK)); }
+$("#l-mk").onclick = e => { const b = e.target.closest("button"); if (!b || b.dataset.v === MK) return; MK = b.dataset.v; ls("aidp_m_mk", MK); setMk(); pollLive(); };
+$("#l-n").onchange = () => ls("aidp_m_n", $("#l-n").value);
+async function pollLive() {
+  if (sigMk !== MK) { sigs = []; since = 0; sigMk = MK; }
+  let st; try { st = await api(`/api/monitor/live?market=${MK}&n=${$("#l-n").value}&since=${since}`); } catch (e) { return; }
+  if (st.total < since) { sigs = []; since = 0; return pollLive(); }     // 盯盘被重新开始了
+  sigs = sigs.concat(st.signals); since += st.signals.length; LST = st;
+  if (TAB === "live") { unseen = 0; $("#tb-live").hidden = true; }
+  renderLive();
+}
+function renderLive() {
+  const st = LST; if (!st) return;
+  const a = ACTIVE.includes(st.status);
+  $("#l-badge").textContent = LAB[st.status] || st.status;
+  $("#l-badge").className = "badge " + (a ? "go" : st.status === "error" ? "err" : "");
+  $("#l-phase").textContent = `${PHASE[st.phase] || ""} · ${MK === "us" ? "纽约" : "北京"} ${(st.local_time || "").slice(0, 5)}`;
+  $("#l-idx").innerHTML = st.index_price && st.index_prev ? `${st.index_price.toFixed(0)} <span class="${cls(st.index_price - st.index_prev)}">${sgn((st.index_price / st.index_prev - 1) * 100)}</span>` : "";
+  if (a) $("#l-n").value = String(st.n);
+  $("#l-n").disabled = a;
+  $("#l-start").textContent = a ? "■ 停止盯盘" : "◉ 开始盯盘";
+  $("#l-start").className = "btn" + (a ? " danger" : "");
+  $("#l-notify").textContent = "电脑弹窗：" + (st.notify ? "开" : "关");
+  const hits = sigs.filter(s => s.grade !== "C");
+  $("#l-total").textContent = sigs.length; $("#l-hits").textContent = hits.length;
+  $("#l-log").hidden = !st.log.length; $("#l-log").textContent = st.log.slice(-4).join("\n");
+  const list = (ONLY ? hits : sigs).slice(-150).reverse();
+  $("#l-sigs").innerHTML = list.length ? list.map((s, i) => `<div class="sig" data-i="${i}">
+      <div class="t"><span class="g ${esc(s.grade)}">${esc(s.grade)}</span><b>${esc(s.name)}</b><span class="dim num" style="font-size:12px">${esc(s.code)}</span>
+        <span class="sp" style="flex:1"></span><span class="num">${esc(s.time)}</span></div>
+      <div class="m">${esc(s.strategy_name)} · <span class="num">${fx(s.price)}</span> <span class="${cls(s.chg)}">${sgn(s.chg)}</span> · 纪律分 ${esc(s.score)} ${esc(s.verdict)}${s.backfill ? " · 补算" : ""}</div>
+      <div class="more">${esc(s.reason || "")}<br>止损 <b class="num">${fx(s.stop)}</b>（风险 ${fx(s.risk)}%）${(s.checks || []).map(c => `<br>${c.ok ? "✓" : "✗"} ${esc(c.name)}：${esc(c.note)}`).join("")}
+        <div style="margin-top:6px">${FAV.btn({source: "monitor", market: MK, date: st.local_date, code: s.code, name: s.name, method: s.strategy_name, price: s.price})} 收藏
+        <a href="#" data-ana="${esc(s.code)}" data-mk="${MK === "us" ? "纳斯达克" : "A股"}">研判这只 →</a></div></div></div>`).join("")
+    : `<div class="empty">${a ? "盯盘中，还没有" + (ONLY ? "命中" : "信号") : "点“开始盯盘”，交易时段内有信号会实时推到这里"}</div>`;
+}
+$("#l-sigs").onclick = e => {
+  const an = e.target.closest("[data-ana]");
+  if (an) { e.preventDefault(); analyze(an.dataset.ana, an.dataset.mk); return; }
+  if (e.target.closest("button.star")) return;
+  const d = e.target.closest(".sig"); if (d) d.classList.toggle("open");
+};
+$("#l-start").onclick = async () => {
+  const a = LST && ACTIVE.includes(LST.status);
+  if (a && !confirm(`停止${MKN[MK]}实盘盯盘？电脑上的盯盘也会一起停止。`)) return;
+  $("#l-start").disabled = true;
+  try { await api(`/api/monitor/live/${a ? "stop" : "start"}?market=${MK}&n=${$("#l-n").value}`); toast(a ? "已停止盯盘" : "电脑已开始盯盘"); }
+  catch (e) { toast(e.message); }
+  $("#l-start").disabled = false; sigs = []; since = 0; pollLive();
+};
+$("#l-notify").onclick = async () => { if (!LST) return; await api(`/api/monitor/live/notify?market=${MK}&on=${LST.notify ? 0 : 1}`); pollLive(); };
+$("#l-only").onclick = () => { ONLY = !ONLY; ls("aidp_m_only", ONLY ? "1" : "0"); $("#l-only").classList.toggle("on", ONLY); renderLive(); };
+$("#l-sound").onclick = () => { SOUND = !SOUND; ls("aidp_m_sound", SOUND ? "1" : "0"); $("#l-sound").textContent = "🔔 声音：" + (SOUND ? "开" : "关"); $("#l-sound").classList.toggle("on", SOUND); if (SOUND) beep(); };
+$("#l-only").classList.toggle("on", ONLY); $("#l-sound").textContent = "🔔 声音：" + (SOUND ? "开" : "关"); $("#l-sound").classList.toggle("on", SOUND);
+SYNC.watch(s => s.live, () => { if (TAB === "live") pollLive(); });
+setInterval(() => { if (TAB === "live" && !document.hidden && LST && ACTIVE.includes(LST.status)) pollLive(); }, 5000);
+setMk();
+
+// ---------------- 主力选股 ----------------
+let SCR = null, SM = ls("aidp_m_scr") || "";
+async function loadScr() {
+  try { SCR = await api("/api/screener"); } catch (e) { SCR = null; }
+  renderScr();
+  const st = SYNC.state && SYNC.state.scan;
+  if (st && st.running) pollScan();
+}
+function renderScr() {
+  const d = SCR;
+  if (!d) { $("#s-list").innerHTML = `<div class="empty">还没有扫描结果，点“更新行情并扫描”（首次约 10–30 分钟）</div>`; $("#s-chips").innerHTML = ""; return; }
+  $("#s-date").textContent = d.data_date || "—";
+  $("#s-reg").innerHTML = d.regime ? (d.regime.above_ma20 ? `<span class="badge go">20 日线上</span>` : `<span class="badge err">20 日线下</span>`) : "—";
+  $("#s-gen").textContent = `扫描于 ${d.generated || "—"} · ${d.stocks || 0} 只股票`;
+  const today = d.signals.filter(s => s.days_ago === 0);
+  const by = {}; today.forEach(s => by[s.method] = (by[s.method] || 0) + 1);
+  if (SM && !by[SM]) SM = "";
+  $("#s-chips").innerHTML = `<button class="chip ${SM ? "" : "on"}" data-m="">全部 ${today.length}</button>` +
+    Object.entries(by).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<button class="chip ${SM === m ? "on" : ""}" data-m="${esc(m)}">${esc(m)} ${n}</button>`).join("");
+  const list = today.filter(s => !SM || s.method === SM).sort((a, b) => (b.validated - a.validated) || (b.score - a.score)).slice(0, 80);
+  $("#s-n").textContent = list.length ? `显示 ${list.length} 条` : "";
+  $("#s-list").innerHTML = list.length ? list.map(s => `<div class="sig" data-code="${esc(s.code)}">
+      <div class="t"><b>${esc(s.name)}</b><span class="dim num" style="font-size:12px">${esc(s.code)}</span>${s.validated ? '<span class="badge go">✓ 回测有效</span>' : ""}
+        <span class="sp" style="flex:1"></span><span class="num">${fx(s.close)}</span></div>
+      <div class="m">${esc(s.method)} · 评分 ${esc(s.score)} · 点按研判 →</div></div>`).join("")
+    : `<div class="empty">当日没有信号</div>`;
+}
+$("#s-chips").onclick = e => { const b = e.target.closest("[data-m]"); if (!b) return; SM = b.dataset.m; ls("aidp_m_scr", SM); renderScr(); };
+$("#s-list").onclick = e => { const d = e.target.closest("[data-code]"); if (d) analyze(d.dataset.code, "A股"); };
+let scanPolling = false;
+async function pollScan() {
+  if (scanPolling) return; scanPolling = true;
+  $("#s-run").disabled = true; $("#s-run").textContent = "正在更新行情并扫描…";
+  try {
+    while (true) {
+      const s = await api("/api/screener/status");
+      $("#s-log").hidden = false; $("#s-log").textContent = (s.log || "启动中…").split("\n").slice(-6).join("\n");
+      if (!s.running) { if (s.exit === 0) { $("#s-log").hidden = true; await loadScr(); } break; }
+      await new Promise(r => setTimeout(r, 2500));
+    }
+  } catch (e) { /* 连接断了，重连后会再查 */ }
+  scanPolling = false; $("#s-run").disabled = false; $("#s-run").textContent = "↻ 更新行情并扫描";
+}
+$("#s-run").onclick = async () => { await api("/api/screener/run"); pollScan(); };
+SYNC.watch(s => [s.scan.running, s.scan.generated], () => { if (TAB === "scr") loadScr(); });
+
+// ---------------- 每日复盘 ----------------
+async function loadRev() {
+  try {
+    const r = await api("/api/review");
+    $("#r-date").textContent = r.date; $("#r-kind").textContent = r.kind === "收盘" ? "收盘复盘" : (r.kind || "复盘");
+    $("#r-created").textContent = "生成于 " + (r.created || "").slice(5, 16);
+    $("#r-sum").textContent = (r.data && r.data.summary) || r.summary || "";
+    const o = (r.data && r.data.outlook) || [];
+    $("#r-out-h").hidden = $("#r-out").hidden = !o.length;
+    $("#r-out").innerHTML = o.map(x => `<div style="padding:4px 0">• ${esc(x)}</div>`).join("");
+  } catch (e) { $("#r-sum").innerHTML = `<span class="dim">还没有复盘，点上面的按钮生成（约 1 分钟）</span>`; }
+  if (SYNC.state && SYNC.state.review.running) waitRev();
+}
+let revPolling = false;
+async function waitRev() {
+  if (revPolling) return; revPolling = true;
+  $("#r-build").disabled = true; $("#r-build").textContent = "电脑正在生成复盘…";
+  try {
+    while (true) {
+      const st = await api("/api/review/status");
+      $("#r-log").hidden = false; $("#r-log").textContent = st.log.slice(-4).join("\n") || "正在抓取数据…";
+      if (!st.running) break;
+      await new Promise(r => setTimeout(r, 2000));
+    }
+  } catch (e) { /* 忽略 */ }
+  revPolling = false; $("#r-build").disabled = false; $("#r-build").textContent = "生成 / 更新今日复盘"; $("#r-log").hidden = true;
+  loadRev();
+}
+$("#r-build").onclick = async () => { await post("/api/review/build"); waitRev(); };
+SYNC.watch(s => [s.review.running, s.review.latest], () => { if (TAB === "rev") loadRev(); });
+
+// ---------------- 个股研判 ----------------
+let USER = {recent: [], watchlist: []}, LAST_A = null;
+async function analyze(code, mk) {
+  show("stock");
+  $("#a-code").value = code; $("#a-mk").value = mk || "A股";
+  $("#a-go").disabled = true; $("#a-go").textContent = "电脑正在研判…";
+  $("#a-out").innerHTML = `<div class="card empty">正在研判 ${esc(code)}（约 5–20 秒）…</div>`;
+  try {
+    const d = await api(`/api/analyze?code=${encodeURIComponent(code)}&market=${encodeURIComponent($("#a-mk").value)}`);
+    LAST_A = d; renderA(d);
+    const m = d.meta;
+    post("/api/user/recent", {code: m.code, market: m.market, name: m.cn_name || m.name}).then(loadUser).catch(() => {});
+  } catch (e) { $("#a-out").innerHTML = `<div class="card pos">研判失败：${esc(e.message)}</div>`; }
+  $("#a-go").disabled = false; $("#a-go").textContent = "生成研判（约 5–20 秒）";
+}
+function renderA(d) {
+  const m = d.meta, c = d.composite, z = d.sizing || {}, inW = USER.watchlist.some(w => w.code.toUpperCase() === m.code.toUpperCase() && w.market === m.market);
+  $("#a-out").innerHTML = `<div class="card">
+    <div class="row"><div><b style="font-size:17px">${esc(m.cn_name || m.name)}</b> <span class="dim num">${esc(m.code)}</span><div class="k">${esc(m.market)} · ${esc(m.last_date)}</div></div>
+      <span class="sp"></span><div style="text-align:right"><div class="big">${fx(m.price)}</div><div class="${cls(m.chg)}">${sgn(m.chg)}</div></div></div>
+    <div class="row" style="margin-top:8px"><span class="badge go" style="font-size:14px">${esc(c.rating)}</span><span class="k">综合评分 ${esc(c.score)}</span></div>
+    <div class="kv">
+      <div><div class="k">买入区间</div><div class="v">${fx(c.buy_zone[0])} – ${fx(c.buy_zone[1])}</div></div>
+      <div><div class="k">卖出区间</div><div class="v">${fx(c.sell_zone[0])} – ${fx(c.sell_zone[1])}</div></div>
+      <div><div class="k">止损</div><div class="v neg">${fx(c.stop)}</div></div>
+      <div><div class="k">目标 / 盈亏比</div><div class="v">${fx(z.target)} / ${fx(z.rr)}</div></div></div>
+    <div class="sum" style="margin-top:10px;font-size:14px">${esc((d.summary && d.summary.text) || "")}</div>
+    <div class="btns"><button class="btn ghost" id="a-watch">${inW ? "★ 已在自选（点按移出）" : "☆ 加入自选"}</button><button class="btn ghost" id="a-desk">🖥 在电脑上看图表</button></div>
+    <div class="k" style="margin-top:8px">规则模型输出，不构成投资建议。</div></div>`;
+  $("#a-watch").onclick = () => toggleWatch({code: m.code, market: m.market, name: m.cn_name || m.name}, inW);
+  $("#a-desk").onclick = () => openDesk(`/?code=${encodeURIComponent(m.code)}&market=${encodeURIComponent(m.market)}`, "研判 " + (m.cn_name || m.name));
+}
+$("#a-form").onsubmit = e => { e.preventDefault(); const c = $("#a-code").value.trim(); if (c) analyze(c, $("#a-mk").value); };
+$("#a-open").onclick = () => { const c = $("#a-code").value.trim(); openDesk(c ? `/?code=${encodeURIComponent(c)}&market=${encodeURIComponent($("#a-mk").value)}` : "/", c ? "研判 " + c : "个股研判"); };
+
+async function toggleWatch(it, remove) {
+  try { USER = await post("/api/user/watch", {...it, action: remove ? "remove" : "add"}); toast(remove ? "已移出自选" : "已加入自选（电脑上同步）"); }
+  catch (e) { toast(e.message); }
+  renderUser(); if (LAST_A) renderA(LAST_A);
+}
+async function loadUser() { try { USER = await api("/api/user"); } catch (e) { /* 忽略 */ } renderUser(); loadQuotes(); }
+let QUOTES = {};
+async function loadQuotes() {
+  const items = USER.watchlist.map(w => w.code + ":" + w.market).join(",");
+  if (!items) return;
+  try { QUOTES = await api("/api/quotes?items=" + encodeURIComponent(items)); renderUser(); } catch (e) { /* 忽略 */ }
+}
+function renderUser() {
+  $("#w-list").innerHTML = USER.watchlist.length ? USER.watchlist.map(w => { const q = QUOTES[w.code + ":" + w.market] || {};
+    return `<div class="wl" data-code="${esc(w.code)}" data-mk="${esc(w.market)}"><div><b>${esc(w.name || w.code)}</b> <span class="dim num" style="font-size:12px">${esc(w.code)}</span>
+      <div class="k">${esc(w.market)} · 加入于 ${esc(w.added || "")}</div></div>
+      <div style="text-align:right"><div class="num">${q.price != null ? fx(q.price) : "—"}</div><div class="${cls(q.chg)}" style="font-size:12.5px">${q.chg != null ? sgn(q.chg) : ""}</div></div>
+      <button class="x" data-rm="1" title="移出自选">×</button></div>`; }).join("") : `<div class="empty">还没有自选。研判后点“☆ 加入自选”。</div>`;
+  $("#a-recent").innerHTML = USER.recent.map(r => `<button class="chip" data-code="${esc(r.code)}" data-mk="${esc(r.market)}">${esc(r.name || r.code)}</button>`).join("") || `<span class="k">暂无</span>`;
+}
+$("#w-list").onclick = e => {
+  const row = e.target.closest(".wl"); if (!row) return;
+  if (e.target.closest("[data-rm]")) { if (confirm("移出自选？")) toggleWatch({code: row.dataset.code, market: row.dataset.mk, name: ""}, true); return; }
+  analyze(row.dataset.code, row.dataset.mk);
+};
+$("#a-recent").onclick = e => { const b = e.target.closest("[data-code]"); if (b) analyze(b.dataset.code, b.dataset.mk); };
+SYNC.watch(s => s.user, () => { if (TAB === "stock") loadUser(); });
+setInterval(() => { if (TAB === "stock" && !document.hidden) loadQuotes(); }, 60000);
+
+// ---------------- 在电脑上打开 ----------------
+async function openDesk(path, label) {
+  try { await post("/api/sync/open", {path, label}); toast("已在电脑上打开：" + label); } catch (e) { toast(e.message); }
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-open]"); if (b) openDesk(b.dataset.open, b.dataset.label); });
+
+FAV.load();
+show(TAB);
+</script>
+</body>
+</html>

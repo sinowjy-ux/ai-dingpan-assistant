@@ -130,6 +130,7 @@ body{overflow-x:hidden}
     </div>
   </div>
 </div>
+<script src="/sync.js"></script>
 <script src="/common.js"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -328,6 +329,7 @@ function tickClock() {
 setInterval(tickClock, 1000); tickClock();
 delDefault();
 load().catch(e => $("#dates").innerHTML = `<div class="empty">${esc(e.message)}</div>`);
+SYNC.watch(s => s.db, () => load().catch(() => {}));      // 数据库有新记录（任何一端产生的）就刷新
 </script>
 </body>
 </html>

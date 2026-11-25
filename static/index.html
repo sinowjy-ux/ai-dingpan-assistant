@@ -13,6 +13,7 @@
 <style>html.embed nav.top{display:none !important} html.embed .wrap{padding-top:8px !important}</style>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>个股研判 · AI 盯盘助手</title>
+<script src="/sync.js"></script>
 <script src="/vendor/echarts.min.js"></script>
 <style>
 /* 布局：顶部输入台 → 结论条 → 五个编号章节（对应需求的四部分 + 扩展分析），研究报告式单列 */
@@ -125,10 +126,14 @@ footer{margin-top:30px;font-size:12px;color:var(--ink2);border-top:1px solid var
 <body>
 <div class="wrap">
   <nav class="top"><span class="brand">AI 盯盘助手</span><span class="seg"><a href="/dashboard.html">统计</a><a href="/review.html">每日复盘</a><a href="/monitor.html">AI 盯盘</a><a href="/screener.html">主力选股</a><a href="/" class="on">个股研判</a></span><span class="sp" style="flex:1"></span>
+    <a class="phone" id="phone-link" href="/remote.html" title="用手机查看和控制这台电脑上的盯盘助手">📱 手机控制<b id="phone-n" hidden></b></a>
     <select class="theme" id="theme-sel" title="界面颜色"><option value="dark">◐ 深色</option><option value="light">◑ 浅色</option><option value="system">◒ 跟随系统</option></select>
     <button class="quit" id="quit-btn" title="关闭后台程序">退出程序</button></nav>
   <script>
   (function(){ const ts = document.getElementById("theme-sel"); ts.value = localStorage.getItem("aidp_theme") || "dark";
+    const pl = document.getElementById("phone-link");
+    if (!IS_LOCAL) { pl.href = "/m.html"; pl.firstChild.textContent = "📱 手机版"; pl.title = "切换到手机版界面"; document.getElementById("quit-btn").hidden = true; }
+    SYNC.watch(s => s.remote, r => { const b = document.getElementById("phone-n"); b.hidden = !(r && r.online); b.textContent = r && r.online ? r.online : ""; }, true);
     ts.onchange = () => { localStorage.setItem("aidp_theme", ts.value); document.documentElement.dataset.theme = ts.value; window.dispatchEvent(new Event("resize")); if (window.rerender) window.rerender(); };
     document.getElementById("quit-btn").onclick = async () => { if (!confirm("退出后台程序？正在进行的盯盘和扫描会停止。")) return;
       try { await fetch("/api/shutdown", {method: "POST"}); } catch (e) {}
@@ -546,6 +551,11 @@ window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () 
   renderUser();
   if (auto) run(); else $("#status").textContent = "输入代码后点“生成研判”（约 5–20 秒）。每次研判都会存入本地数据库的“研判记录”。";
   setInterval(() => { if (favs.length && !document.hidden) loadQuotes(); }, 60000);
+  // 手机上加/删自选、收藏或研判后，这里自动更新列表
+  SYNC.watch(s => [s.user, s.db.favorites, s.db.analyses], async () => {
+    try{ user = await api("/api/user"); }catch(e){}
+    await loadFavs(); await loadHist(); renderUser();
+  });
 })();
 </script>
 </body>

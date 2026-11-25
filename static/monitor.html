@@ -175,6 +175,7 @@
   <div class="dim" style="font-size:13px" id="pr-s"></div>
   <button class="gbtn" id="pr-go" style="margin-top:14px;font-size:14px;padding:8px 22px">⇩ 开始下载</button>
   <pre id="pr-log" hidden></pre></div></div>
+<script src="/sync.js"></script>
 <script src="/common.js"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -431,6 +432,7 @@ $("#nn").onchange = () => { NN = $("#nn").value; localStorage.setItem("aidp_nn",
 // ---------------- 实时 ----------------
 async function pollLive() {
   let st; try { st = await api("/api/monitor/live?since=" + liveSince + "&" + Q()); } catch (e) { return; }
+  if (st.total < liveSince) { shown = []; logs = []; liveSince = 0; return pollLive(); }   // 盯盘被重新开始（比如在手机上），从头取
   LIVE = st; liveDate = st.local_date || liveDate; liveSince += st.signals.length;
   shown = shown.concat(st.signals); logSigs(st.signals);
   const lab = {idle: "未启动", waiting: "等待开盘", loading: "补算开盘以来的分时…", running: "盯盘中", lunch: "午间休市", done: "已收工", stopped: "已停止", error: "出错"}[st.status];
@@ -458,6 +460,8 @@ $("#mode").onclick = async e => {
 setSeg("#mk", MK); $("#nn").value = NN;
 FAV.load().then(loadMeta).then(() => { renderLog(); renderFactor(); });
 window.addEventListener("resize", () => renderAll());
+// 手机上开始/停止盯盘、开关提醒时，这里马上跟着刷新
+SYNC.watch(s => { const l = s.live[MK]; return [l.status, l.notify, l.n]; }, () => { if (mode === "live") pollLive(); });
 </script>
 </body>
 </html>

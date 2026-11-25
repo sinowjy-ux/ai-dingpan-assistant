@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<script>document.documentElement.dataset.theme=localStorage.getItem("aidp_theme")||"dark"</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手机控制 · AI 盯盘助手</title>
+<link rel="stylesheet" href="/common.css">
+<style>
+.two{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:14px;align-items:start}
+@media (max-width:900px){.two{grid-template-columns:1fr}}
+.sw{display:flex;align-items:center;gap:14px}
+.toggle{position:relative;width:52px;height:30px;border-radius:99px;border:0;background:var(--line);flex:none;transition:background .2s}
+.toggle::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .2s}
+.toggle.on{background:var(--good)} .toggle.on::after{left:25px}
+.qr{background:#fff;border-radius:12px;padding:12px;width:260px;height:260px;margin:6px auto 10px;display:grid;place-items:center}
+.qr svg{width:100%;height:100%}
+.code{font:700 26px var(--f-num);letter-spacing:3px;text-align:center;color:var(--gold)}
+.urls label{display:flex;gap:8px;align-items:center;font:13px var(--f-num);padding:3px 0;cursor:pointer;word-break:break-all}
+.dev{display:grid;grid-template-columns:14px 1fr auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--faint,#4A5563)} .dot.on{background:var(--good);box-shadow:0 0 0 3px color-mix(in srgb,var(--good) 25%,transparent)}
+.steps{margin:6px 0 0;padding-left:20px;color:var(--ink2);font-size:13px} .steps li{margin:3px 0}
+.acts{font-size:13px;max-height:320px;overflow:auto} .acts div{padding:4px 0;border-bottom:1px dashed var(--line)}
+.note{font-size:12.5px;color:var(--ink2)}
+.off{opacity:.45;pointer-events:none}
+</style>
+<link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="top"></nav>
+  <h1>📱 手机控制</h1>
+  <div class="sub">在同一个 Wi-Fi 下，用手机查看和操作这台电脑上的 AI 盯盘助手：实盘盯盘、选股扫描、每日复盘、个股研判都能在手机上开始和查看，两边实时同步。
+    数据只在这台电脑上，手机直接连电脑，不经过任何外部服务器。</div>
+
+  <div id="notlocal" class="card empty" hidden>请在电脑本机上打开这个页面来设置手机控制。<br><a href="/m.html">进入手机版 →</a></div>
+
+  <div id="main" hidden>
+    <div class="card sw">
+      <button class="toggle" id="tg" aria-label="开启或关闭手机控制"></button>
+      <div style="flex:1"><b id="tg-t">手机控制已关闭</b><div class="note" id="tg-s">开启后，这台电脑会在局域网里开放一个需要配对的端口。</div></div>
+    </div>
+
+    <div class="two" id="body">
+      <div class="card" style="margin-top:14px">
+        <h2>扫码连接</h2>
+        <div class="qr" id="qr"></div>
+        <div class="note" style="text-align:center">用手机相机或微信扫一扫</div>
+        <div class="note" style="text-align:center;margin-top:10px">或在手机浏览器打开下面的地址，输入配对码</div>
+        <div class="code" id="code">—</div>
+        <div class="urls" id="urls"></div>
+        <ol class="steps">
+          <li>手机和电脑连同一个 Wi-Fi（不能用手机流量）。</li>
+          <li>扫码后手机就配对好了，以后直接打开就会<b>自动连接、自动同步</b>（可以“添加到主屏幕”当 App 用）。</li>
+          <li>第一次开启时，电脑可能询问是否允许“python”接受传入的网络连接，请选“允许”（Windows 选“专用网络”）。</li>
+          <li>连不上时，换上面另一个地址试试；公司 / 酒店等 Wi-Fi 可能禁止设备互相访问。</li>
+        </ol>
+      </div>
+      <div>
+        <div class="card">
+          <h2>已配对的设备 <span class="pill" id="dev-n">0</span></h2>
+          <div id="devs"><div class="empty">还没有手机配对</div></div>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap">
+            <button class="btn danger" id="reset">重置配对码</button>
+            <span class="note">重置后所有已配对的手机都要重新扫码（手机丢了或配对码泄露时用）。</span>
+          </div>
+        </div>
+        <div class="card">
+          <h2>最近的操作 <span class="note" style="font-weight:400">电脑和手机上做的操作都会显示在这里，也会在另一端弹出提示</span></h2>
+          <div class="acts" id="acts"><div class="dim">暂无</div></div>
+        </div>
+        <div class="card note">
+          手机上可以：开始 / 停止实盘盯盘并收到命中提醒、更新行情并扫描、生成每日复盘、个股研判、管理自选、把页面“在电脑上打开”。<br>
+          为了安全，手机上<b>不能</b>退出程序、删除数据或修改这里的设置。
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="/sync.js"></script>
+<script src="/common.js"></script>
+<script src="/vendor/qrcode.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+let R = null, sel = 0;
+
+function qrSvg(text) {
+  const q = qrcode(0, "M"); q.addData(text); q.make();
+  return q.createSvgTag({cellSize: 4, margin: 0, scalable: true});
+}
+function render() {
+  const r = R, on = r.enabled && r.running;
+  $("#tg").classList.toggle("on", r.enabled);
+  $("#tg-t").textContent = on ? "手机控制已开启" : r.enabled ? "手机控制开启失败" : "手机控制已关闭";
+  $("#tg-s").innerHTML = on ? `正在局域网端口 <b class="num">${r.port}</b> 等待手机连接 · 当前在线 <b>${r.online}</b> 台` :
+    r.error ? `<span class="pos">${esc(r.error)}</span>` : "开启后，这台电脑会在局域网里开放一个需要配对的端口。下次启动程序会自动开启。";
+  $("#body").classList.toggle("off", !on);
+  $("#code").textContent = r.code || "—";
+  if (sel >= (r.pair_urls || []).length) sel = 0;
+  $("#urls").innerHTML = (r.urls || []).map((u, i) => `<label><input type="radio" name="u" value="${i}" ${i === sel ? "checked" : ""}>${esc(u)}</label>`).join("")
+    || `<div class="note pos">没有找到局域网地址，请确认电脑已连上 Wi-Fi 或网线。</div>`;
+  $("#qr").innerHTML = on && r.pair_urls && r.pair_urls[sel] ? qrSvg(r.pair_urls[sel]) : `<span style="color:#888">未开启</span>`;
+  $("#dev-n").textContent = r.devices.length;
+  $("#devs").innerHTML = r.devices.length ? r.devices.map(d => `<div class="dev"><i class="dot ${d.online ? "on" : ""}" title="${d.online ? "在线" : "离线"}"></i>
+      <div><b>${esc(d.name)}</b> <span class="dim num" style="font-size:12px">${esc(d.ip || "")}</span>
+      <div class="note">${d.online ? "在线 · " : ""}配对于 ${esc(d.paired)} · 最近使用 ${esc(d.last)}</div></div>
+      <button class="btn ghost" data-forget="${esc(d.id)}">移除</button></div>`).join("") : `<div class="empty">还没有手机配对</div>`;
+}
+function renderActs() {
+  const a = SYNC.recent.slice().reverse();
+  $("#acts").innerHTML = a.length ? a.map(e => `<div><span class="dim num">${esc(e.ts)}</span> ${esc(e.who)}：${esc(e.text)}</div>`).join("") : `<div class="dim">暂无</div>`;
+}
+async function load() { try { R = await api("/api/remote"); render(); } catch (e) { $("#tg-s").textContent = e.message; } }
+
+if (!IS_LOCAL) { $("#notlocal").hidden = false; }
+else {
+  $("#main").hidden = false;
+  $("#tg").onclick = async () => {
+    $("#tg").disabled = true;
+    try { R = await post("/api/remote/enable", {on: !R.enabled}); } catch (e) { toast(e.message); await load(); }
+    $("#tg").disabled = false; render();
+  };
+  $("#reset").onclick = async () => {
+    if (!confirm("重置配对码？所有已配对的手机都需要重新扫码。")) return;
+    R = await post("/api/remote/reset"); render(); toast("已换新配对码");
+  };
+  $("#urls").onchange = e => { sel = +e.target.value; render(); };
+  $("#devs").onclick = async e => {
+    const b = e.target.closest("[data-forget]"); if (!b) return;
+    if (!confirm("移除这台设备？它需要重新扫码才能再连接。")) return;
+    R = await post("/api/remote/forget", {id: b.dataset.forget}); render();
+  };
+  load();
+  SYNC.watch(s => s.remote, () => load());
+  SYNC.on(ev => { if (ev.type === "hello" || ev.type === "action") renderActs(); });
+}
+</script>
+</body>
+</html>

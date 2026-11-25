@@ -42,6 +42,11 @@ struct AIDingPanApp: App {
                 Button("AI 盯盘页") { store.page = .monitor }.keyboardShortcut("3", modifiers: [.command, .option])
                 Button("主力选股页") { store.page = .screener }.keyboardShortcut("4", modifiers: [.command, .option])
                 Button("个股研判页") { store.page = .stock }.keyboardShortcut("5", modifiers: [.command, .option])
+                Divider()
+                // 手机控制：在浏览器里打开配对页（扫码后手机即可查看和操作这台 Mac 上的盯盘助手）
+                Button("手机控制…") {
+                    if let u = URL(string: Backend.shared.base.absoluteString + "/remote.html") { NSWorkspace.shared.open(u) }
+                }.keyboardShortcut("m", modifiers: [.command, .shift])
             }
         }
     }

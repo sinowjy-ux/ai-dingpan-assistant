@@ -43,6 +43,7 @@
   </div>
   <div id="body"><div class="empty">加载中…</div></div>
 </div>
+<script src="/sync.js"></script>
 <script src="/common.js"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -144,6 +145,9 @@ async function waitBuild() {
 $("#build").onclick = async () => { await post("/api/review/build"); waitBuild(); };
 $("#date").onchange = () => load($("#date").value);
 load(new URLSearchParams(location.search).get("date"));
+// 在手机上点了“生成复盘”：这里也显示进度，完成后自动刷新
+SYNC.watch(s => s.review.running, on => { if (on && !$("#build").disabled) waitBuild(); });
+SYNC.watch(s => s.review.latest, () => { if (!$("#build").disabled && !new URLSearchParams(location.search).get("date")) load(); });
 api("/api/review/status").then(st => st.running && waitBuild());
 </script>
 </body>

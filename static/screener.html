@@ -129,6 +129,7 @@ footer{margin-top:18px;font-size:12px}
   选股结果是规则的机械输出，不构成投资建议；形态描述里没有数值的地方（如“低位”“明显放量”）采用了明确阈值，见每种方法说明。</footer>
 </div>
 
+<script src="/sync.js"></script>
 <script src="/common.js"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -262,6 +263,8 @@ async function poll(){
   if (s.exit === 0) { $("#log").hidden = true; load(); }
 }
 $("#run").onclick = async () => { $("#run").disabled = true; $("#run").textContent = "正在更新…"; await fetch("/api/screener/run"); poll(); };
+// 在手机上点了“更新行情并扫描”：这里也显示进度，完成后自动刷新结果
+SYNC.watch(s => s.scan.running, on => { if (on && !$("#run").disabled) { $("#run").disabled = true; $("#run").textContent = "正在更新…"; poll(); } });
 $("#f-watch").onclick = () => { const on = $("#watch").hidden; $("#watch").hidden = !on; $("#two").hidden = on; $("#f-watch").classList.toggle("on", on); };
 function save(){ try{ localStorage.setItem("scr-filters", JSON.stringify({sel:[...sel], known:Object.keys(METHODS), days:$("#f-days").value, score:$("#f-score").value,
   loss:$("#f-loss").checked, stop:$("#f-stop").checked, rel:$("#f-reliable").checked})); }catch(e){} }

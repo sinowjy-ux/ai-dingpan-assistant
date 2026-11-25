@@ -1,4 +1,4 @@
-// 各页面共用：导航、界面颜色、首次使用免责声明、收藏、退出程序、提示条
+// 各页面共用：导航、界面颜色、首次使用免责声明、收藏、退出程序、提示条（需先加载 /sync.js）
 { const q = new URLSearchParams(location.search).get("theme");    // 链接里带 ?theme=light/dark/system 时直接切换
   if (["dark", "light", "system"].includes(q)) localStorage.setItem("aidp_theme", q); }
 document.documentElement.dataset.theme = localStorage.getItem("aidp_theme") || "dark";
@@ -31,12 +31,20 @@ function renderNav() {
   const here = location.pathname === "/index.html" ? "/" : location.pathname;
   nav.innerHTML = `<span class="brand">${APP_NAME}<small id="app-ver" style="font-weight:600;font-size:10.5px"></small></span>` +
     `<span class="seg">` + NAV.map(([h, t]) => `<a href="${h}" class="${h === here ? "on" : ""}">${t}</a>`).join("") + `</span>` +
-    `<span class="sp"></span><select class="theme" id="theme-sel" title="界面颜色"><option value="dark">◐ 深色</option><option value="light">◑ 浅色</option><option value="system">◒ 跟随系统</option></select>` +
-    `<button class="quit" id="quit-btn" title="关闭后台程序（Windows 版关闭窗口后请点这里）">退出程序</button>`;
+    `<span class="sp"></span>` +
+    (IS_LOCAL ? `<a class="phone ${here === "/remote.html" ? "on" : ""}" href="/remote.html" title="用手机查看和控制这台电脑上的盯盘助手">📱 手机控制<b id="phone-n" hidden></b></a>`
+              : `<a class="phone" href="/m.html" title="切换到手机版界面">📱 手机版</a>`) +
+    `<select class="theme" id="theme-sel" title="界面颜色"><option value="dark">◐ 深色</option><option value="light">◑ 浅色</option><option value="system">◒ 跟随系统</option></select>` +
+    (IS_LOCAL ? `<button class="quit" id="quit-btn" title="关闭后台程序（Windows 版关闭窗口后请点这里）">退出程序</button>` : "");
   const ts = document.getElementById("theme-sel");
   ts.value = localStorage.getItem("aidp_theme") || "dark";
   ts.onchange = () => { localStorage.setItem("aidp_theme", ts.value); document.documentElement.dataset.theme = ts.value; window.dispatchEvent(new Event("resize")); };
   api("/api/version").then(v => { const e = document.getElementById("app-ver"); if (e) e.textContent = "v" + v.version + " " + v.channel; }).catch(() => {});
+  SYNC.watch(s => s.remote, r => {
+    const b = document.getElementById("phone-n");
+    if (b) { b.hidden = !(r && r.online); b.textContent = r && r.online ? r.online : ""; }
+  }, true);
+  if (!IS_LOCAL) return;
   document.getElementById("quit-btn").onclick = async () => {
     if (!confirm("退出后台程序？正在进行的盯盘和扫描会停止。")) return;
     try { await post("/api/shutdown"); } catch (e) { /* 已退出 */ }
