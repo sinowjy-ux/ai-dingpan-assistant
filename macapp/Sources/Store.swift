@@ -84,6 +84,13 @@ final class Store: ObservableObject {
     @Published var errorText: String?
     @Published var toast: Signal?          // 最新命中（未剔除）的醒目提示
     @Published var newHitIDs: Set<String> = []   // 刚出现的命中，闪烁几秒
+    // 命中榜筛选（与网页版一致）：信号节点 × 纪律分段 × 等级，组间交集、组内并集，空 = 不限；存 UserDefaults
+    @Published var fSig: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "mon_fsig") ?? []) {
+        didSet { UserDefaults.standard.set(Array(fSig), forKey: "mon_fsig") } }
+    @Published var fBand: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "mon_fband") ?? []) {
+        didSet { UserDefaults.standard.set(Array(fBand), forKey: "mon_fband") } }
+    @Published var fGrade: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "mon_fgrade") ?? []) {
+        didSet { UserDefaults.standard.set(Array(fGrade), forKey: "mon_fgrade") } }
 
     // 实时
     @Published var live: LiveState?

@@ -14,6 +14,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>个股研判 · AI 盯盘助手</title>
 <script src="/vendor/echarts.min.js"></script>
+<script src="/stockcard.js"></script>
+<script src="/live.js"></script>
 <style>
 /* 布局：顶部输入台 → 结论条 → 五个编号章节（对应需求的四部分 + 扩展分析），研究报告式单列 */
 :root{
@@ -44,10 +46,18 @@ form.desk{background:var(--panel);border:1px solid var(--line);border-radius:10p
 .fld{display:flex;flex-direction:column;gap:4px;min-width:0}
 .fld label{font-size:12px;color:var(--ink2)}
 .fld input,.fld select{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);min-width:0}
+.fld input,.fld select{box-sizing:border-box;height:38px;line-height:20px}
+.fld select{-webkit-appearance:none;appearance:none;padding-right:28px;background-image:linear-gradient(45deg,transparent 50%,var(--ink2) 50%),linear-gradient(135deg,var(--ink2) 50%,transparent 50%);background-position:calc(100% - 15px) 16px,calc(100% - 10px) 16px;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
 .fld input:focus,.fld select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .fld.wide{grid-column:span 2}
 button.go{font:inherit;font-weight:700;padding:9px 14px;border:0;border-radius:6px;background:var(--accent);color:#fff;cursor:pointer}
 button.go:disabled{opacity:.6;cursor:wait}
+button.go.ghost{background:var(--panel);color:var(--accent);border:1px solid var(--accent)}
+button.go.ghost.on{background:var(--accent);color:#fff}
+.favtbl{width:100%;border-collapse:collapse;font-size:13px}.favtbl th{font-weight:400;color:var(--ink2);font-size:12px;text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)}
+.favtbl td{padding:6px 8px;border-bottom:1px solid var(--soft)}.favtbl td.r,.favtbl th.r{text-align:right}.favtbl tr:hover td{background:var(--panel)}
+.favtbl button{font:inherit;font-size:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:5px;padding:2px 8px;cursor:pointer;margin-left:4px}
+.favtbl button.del{color:var(--sell);border-color:var(--sell)}.favwrap{flex:1;min-width:0;overflow-x:auto}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0;font-size:12px;color:var(--ink2);align-items:center}
 .chip{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:99px;padding:3px 10px;cursor:pointer;font:inherit}
 .chip:hover{border-color:var(--accent)}
@@ -150,11 +160,12 @@ footer{margin-top:30px;font-size:12px;color:var(--ink2);border-top:1px solid var
     <div class="fld"><label for="asof">分析日期</label><input id="asof" type="date" title="留空 = 最新行情（含盘中实时）"></div>
     <div class="fld wide"><label for="peers">同业代码（可选，逗号分隔）</label><input id="peers" placeholder="留空则用内置行业分组"></div>
     <button class="go" id="go" type="submit">生成研判</button>
+    <button class="go ghost" id="favbtn" type="button" title="把上面填的股票加入收藏（不用先生成研判）">☆ 收藏</button>
   </form>
   <div class="userbar">
     <div class="ub-row" id="recent-row" hidden><span class="ub-label">研判记录</span><div class="chips" id="recent"></div>
       <span class="note" style="white-space:nowrap">全部记录存在本地数据库，可在“统计”页按天查询、删除</span></div>
-    <div class="ub-row" id="watch-row"><span class="ub-label">★ 收藏</span><div class="watch" id="watch"><span class="note">还没有收藏。生成研判后点“☆ 收藏”。</span></div></div>
+    <div class="ub-row" id="watch-row"><span class="ub-label">★ 收藏</span><div class="favwrap" id="watch"><span class="note">还没有收藏。填好股票代码后点“☆ 收藏”。</span></div></div>
   </div>
   <div class="chips">示例：
     <button class="chip" data-c="600519" data-m="A股">贵州茅台 600519</button>
@@ -164,6 +175,9 @@ footer{margin-top:30px;font-size:12px;color:var(--ink2);border-top:1px solid var
     <button class="chip" data-c="KO" data-m="道琼斯">KO</button>
   </div>
   <div class="status" id="status">正在载入…</div>
+  <section id="live-sec" hidden><div class="sec-h"><span class="no">00</span><h2>实时行情</h2>
+    <span class="note">报价、盘口、分时、日K、资金流与大盘，交易时段每 15 秒自动刷新</span></div>
+    <div class="card" id="live"></div></section>
   <div id="out" hidden></div>
 
   <footer>
@@ -225,26 +239,37 @@ function renderUser(){
   document.querySelectorAll("#recent .chip").forEach(b => b.onclick = () => { const r = hist[+b.dataset.i];
     let p = {}; try{ p = JSON.parse(r.params || "{}"); }catch(e){}
     fill({code: r.code, market: r.market, ...p}); run(); });
-  if (!favs.length){ $("#watch").innerHTML = `<span class="note">还没有收藏。生成研判后点“☆ 收藏”。</span>`; }
+  if (!favs.length){ $("#watch").innerHTML = `<span class="note">还没有收藏。填好股票代码后点“☆ 收藏”（和“统计”页的研判收藏是同一份，存在本地数据库）。</span>`; }
   else{
-    $("#watch").innerHTML = favs.map((w, i) => `<span class="wcard" id="w-${i}"><button class="open" type="button" data-i="${i}"><b>${esc(w.name || w.code)}</b> <span class="note">${esc(w.code)}</span> <span class="num wq">…</span></button>
-      <button class="x" type="button" data-i="${i}" aria-label="取消收藏 ${esc(w.code)}">×</button></span>`).join("");
-    document.querySelectorAll(".wcard .open").forEach(b => b.onclick = () => { const w = favs[+b.dataset.i];
+    $("#watch").innerHTML = `<table class="favtbl"><thead><tr><th>股票</th><th>代码</th><th>市场</th><th>收藏日期</th><th class="r">最新价</th><th class="r">涨跌</th><th class="r">操作</th></tr></thead><tbody>` +
+      favs.map((w, i) => `<tr id="w-${i}"><td><b>${esc(w.name || w.code)}</b></td><td class="num">${esc(w.code)}</td><td>${esc(w.market)}</td><td class="num">${esc(w.date || "")}</td>
+        <td class="r num wq">…</td><td class="r num wc">…</td>
+        <td class="r"><button class="open" type="button" data-i="${i}">研判</button><button class="del" type="button" data-i="${i}" aria-label="删除收藏 ${esc(w.code)}">删除</button></td></tr>`).join("") + `</tbody></table>`;
+    document.querySelectorAll(".favtbl .open").forEach(b => b.onclick = () => { const w = favs[+b.dataset.i];
       $("#code").value = w.code; $("#market").value = w.market; $("#peers").value = ""; $("#lot").value = ""; $("#asof").value = ""; run(); });
-    document.querySelectorAll(".wcard .x").forEach(b => b.onclick = () => { const w = favs[+b.dataset.i]; setFav(w, false); });
+    document.querySelectorAll(".favtbl .del").forEach(b => b.onclick = () => { const w = favs[+b.dataset.i];
+      if (confirm(`删除收藏：${w.name || w.code}（${w.code}）？`)) setFav(w, false); });
     loadQuotes();
   }
+  const fb = $("#favbtn"); if (fb){ const on = !!inFav($("#code").value.trim(), $("#market").value); fb.classList.toggle("on", on); fb.textContent = on ? "★ 已收藏" : "☆ 收藏"; }
   const sb = $("#star"); if (sb && last){ const on = !!inFav(last.meta.code, last.meta.market); sb.classList.toggle("on", on); sb.textContent = on ? "★ 已收藏" : "☆ 收藏"; }
 }
 async function loadQuotes(){
   const items = favs.map(w => w.code + ":" + w.market).join(",");
   try{ const q = await (await fetch("/api/quotes?items=" + encodeURIComponent(items))).json();
     favs.forEach((w, i) => { const x = q[w.code + ":" + w.market], el = document.querySelector(`#w-${i} .wq`);
-      if (el) el.innerHTML = x ? `${fmt(x.price, 2)} ${x.chg == null ? "" : pct(x.chg, 2)}` : "—"; });
+      const ec = document.querySelector(`#w-${i} .wc`);
+      if (el) el.textContent = x ? fmt(x.price, 2) : "—";
+      if (ec){ ec.innerHTML = x && x.chg != null ? pct(x.chg, 2) : "—"; ec.style.color = x && x.chg != null ? (x.chg >= 0 ? "var(--up,#e5484d)" : "var(--down,#30a46c)") : ""; } });
   }catch(e){}
 }
 
+function showLive(code, market){
+  if (!code || !window.LivePanel) return;
+  $("#live-sec").hidden = false; LivePanel.mount($("#live"), code, market, {card: true});
+}
 async function run(){
+  showLive($("#code").value.trim(), $("#market").value);
   const q = new URLSearchParams({code:$("#code").value.trim(), market:$("#market").value, capital:$("#capital").value,
     risk:$("#risk").value, maxpos:$("#maxpos").value, lot:$("#lot").value, peers:$("#peers").value, asof:$("#asof").value});
   $("#go").disabled = true; $("#status").className = "status";
@@ -509,10 +534,10 @@ function drawCharts(d){
 
   // 同业散点：波动 vs 1年收益
   const P = d.peers, pts = [P.target, ...P.list, P.bench].filter(p=>p.r1y!=null);
-  mk("ch-peer").setOption({animation:false, grid:{left:52,right:20,top:24,bottom:40},
+  mk("ch-peer").setOption({animation:false, grid:{left:56,right:24,top:46,bottom:40},
     tooltip:{formatter:p=>`${esc(p.data[2])}<br>波动 ${fmt(p.data[0],1)}% ｜ 1年 ${fmt(p.data[1],1)}%`},
     xAxis:{name:"年化波动 %",nameLocation:"middle",nameGap:24,scale:true,...axisStyle(),nameTextStyle:{color:ink2}},
-    yAxis:{name:"1年收益 %",scale:true,...axisStyle(),nameTextStyle:{color:ink2}},
+    yAxis:{name:"1年收益 %",scale:true,...axisStyle(),nameGap:14,nameTextStyle:{color:ink2,align:"left",padding:[0,0,0,-40]}},
     series:[{type:"scatter",symbolSize:p=>14,data:pts.map(p=>({value:[p.vol,p.r1y,p.code], itemStyle:{color:p.is_target?css("--accent"):p.is_bench?ink2:css("--warn")}})),
       label:{show:true,position:"top",formatter:p=>p.data.value[2],color:ink2,fontSize:11}}]});
 
@@ -532,8 +557,8 @@ function drawCharts(d){
     series:[{type:"bar",data:se.map(s=>({value:s.avg,itemStyle:{color:s.avg>=0?up:dn}}))}]});
 }
 window.addEventListener("resize", () => charts.forEach(c=>c.resize()));
-window.rerender = () => last && render(last);      // 切换界面颜色后按新配色重画图表
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => last && render(last));
+window.rerender = () => { last && render(last); window.LivePanel && LivePanel.rerender(); };      // 切换界面颜色后按新配色重画图表
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { last && render(last); window.LivePanel && LivePanel.rerender(); });
 (async function init(){
   try{ user = await (await fetch("/api/user")).json(); }catch(e){}
   await loadFavs(); await migrateWatch(); await loadHist();
@@ -544,7 +569,16 @@ window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () 
   else if (hist.length){ let q = {}; try{ q = JSON.parse(hist[0].params || "{}"); }catch(e){} fill({code: hist[0].code, market: hist[0].market, ...q}); }
   else if (user.recent.length){ fill(user.recent[0]); }
   renderUser();
-  if (auto) run(); else $("#status").textContent = "输入代码后点“生成研判”（约 5–20 秒）。每次研判都会存入本地数据库的“研判记录”。";
+  ["#code", "#market"].forEach(k => $(k).addEventListener("input", renderUser));
+  $("#favbtn").onclick = async () => {
+    const code = $("#code").value.trim(), market = $("#market").value; if (!code) return;
+    const f = inFav(code, market);
+    if (f){ if (confirm(`取消收藏 ${f.name || code}？`)) setFav(f, false); return; }
+    let name = (last && String(last.meta.code).toUpperCase() === code.toUpperCase()) ? (last.meta.cn_name || last.meta.name) : "", price = null;
+    try{ const x = (await (await fetch("/api/quotes?items=" + encodeURIComponent(code + ":" + market))).json())[code + ":" + market];
+      if (x){ name = name || x.name; price = x.price; } }catch(e){}
+    setFav(favItem(code, market, name || code, price), true); };
+  if (auto) run(); else { showLive($("#code").value.trim(), $("#market").value); $("#status").textContent = "输入代码后点“生成研判”（约 5–20 秒）。每次研判都会存入本地数据库的“研判记录”（同一只股票只保留最新一次）。"; }
   setInterval(() => { if (favs.length && !document.hidden) loadQuotes(); }, 60000);
 })();
 </script>

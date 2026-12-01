@@ -98,14 +98,14 @@ struct DashHero: View {
         let wins = ms.reduce(0.0) { $0 + ($1["win1"].num ?? 0) * Double($1["n1"].int) / 100 }
         let winRate = n1 > 0 ? wins / Double(n1) * 100 : 0
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 10) {
-                    Image(systemName: "chart.xyaxis.line").font(.system(size: 22, weight: .bold))
+                    Image(systemName: "chart.xyaxis.line").font(.system(size: 20, weight: .bold))
                         .foregroundStyle(LinearGradient(colors: [Neon.cyan, Neon.violet], startPoint: .leading, endPoint: .trailing))
-                    Text("数据驾驶舱").font(.system(size: 30, weight: .heavy))
+                    Text("数据驾驶舱").font(.system(size: 26, weight: .heavy))
                         .foregroundStyle(LinearGradient(colors: [Theme.hi, Neon.cyan], startPoint: .leading, endPoint: .trailing))
                 }
-                Text("选股 · 盯盘 · 复盘 全部入库，次日自动比对").font(.system(size: 12.5)).foregroundColor(Theme.dim).lineLimit(1)
+                Text("选股 · 盯盘 · 复盘 全部入库，次日自动比对").font(.system(size: 12.5)).foregroundColor(Theme.dim).lineLimit(1).minimumScaleFactor(0.85)
                 HStack(spacing: 6) {
                     if !sm["app"].isNull {
                         Text("v\(sm["app"]["version"].str) \(sm["app"]["channel"].str)").font(.system(size: 10, weight: .bold))
@@ -115,10 +115,13 @@ struct DashHero: View {
                     }
                 }
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(beijingString("HH:mm:ss")).font(.system(size: 34, weight: .bold, design: .monospaced))
+                    HStack(alignment: .center, spacing: 8) {     // 右侧两行小字与时间数字上下居中对齐
+                        Text(beijingString("HH:mm:ss")).font(.system(size: 30, weight: .bold, design: .monospaced))
                             .foregroundStyle(LinearGradient(colors: [Theme.hi, Neon.cyan], startPoint: .top, endPoint: .bottom))
-                        Text("北京时间\n\(beijingString("MM-dd EEE"))").font(.system(size: 10.5)).foregroundColor(Theme.dim)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("北京时间"); Text(beijingString("MM-dd EEE"))
+                        }
+                        .font(.system(size: 10.5)).foregroundColor(Theme.dim).padding(.top, 2)
                     }
                 }
                 HStack(spacing: 8) {
@@ -132,7 +135,11 @@ struct DashHero: View {
                 }
                 .controlSize(.small)
             }
-            .frame(width: 300, alignment: .leading)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .frame(width: 316, alignment: .leading)
+            .frame(maxHeight: .infinity)
+            .clipped()   // 外框必须与右侧指标卡同高（DashHero 固定 156）
+            .glow([Neon.cyan, Neon.violet.opacity(0.35)], radius: 14)   // 与右侧指标卡同一风格的发光边框
             NeonKpi(icon: "calendar", title: "数据天数", value: "\(sm["days"].int)",
                     sub: sm["first"].isNull ? "—" : "\(sm["first"].str) 起", color: Neon.blue, spark: tot)
             NeonKpi(icon: "scope", title: "主力选股", value: grouped(Int(scr.reduce(0, +))), sub: "每次扫描自动入库", color: Neon.gold, spark: scr)
@@ -206,7 +213,7 @@ struct ExcessCard: View {
             .sorted { ($0["ex1"].num ?? 0) > ($1["ex1"].num ?? 0) }
         let ms = all.count <= 9 ? all : Array(all.prefix(5)) + Array(all.suffix(4))   // 最好 5 个 + 最差 4 个
         let mx = max(0.5, ms.map { abs($0["ex1"].num ?? 0) }.max() ?? 1)
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 5) {   // 9 行 + 标题要放进 250 高，行距 7 会撑出来
             HStack {
                 Text("方法实盘战绩").font(.system(size: 14, weight: .bold))
                 Text("T+1 超额（相对大盘）").font(.system(size: 11)).foregroundColor(Theme.dim)

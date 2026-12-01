@@ -177,6 +177,7 @@ struct TopStrip: View {
             }
             Spacer(minLength: 8)
             if s.page == .monitor { ControlBar() }
+            MobileButton()
             Picker("", selection: Binding(get: { s.appearance }, set: { s.setAppearance($0) })) {
                 Text("深色").tag("dark"); Text("浅色").tag("light"); Text("跟随系统").tag("system")
             }
@@ -464,6 +465,7 @@ struct FlowNode: View {
         let st = s.status(k)
         let color = s.color(k)
         let active = s.activeKey == k && st == .scanning
+        let picked = s.fSig.contains(k), dimmed = !s.sigSel.isEmpty && !picked   // 节点 = 命中榜筛选开关
         VStack(spacing: 5) {
             Text(s.card(k)?.char ?? "").font(.system(size: 17, weight: .bold))
                 .foregroundColor(st == .idle ? Theme.dim : Theme.ink)
@@ -471,12 +473,25 @@ struct FlowNode: View {
                 .background(Circle().fill(st == .idle ? Theme.panel2 : color.opacity(active ? 0.55 : 0.28)))
                 .overlay(Circle().stroke(st == .idle ? Theme.line : color, lineWidth: active ? 2 : 1.2))
                 .fxShadow(color: active ? color.opacity(0.7) : .clear, radius: 10)
-                .scaleEffect(active ? 1.08 : 1)
+                .overlay(Circle().stroke(color.opacity(picked ? 0.45 : 0), lineWidth: 6).padding(-4))
+                .overlay(alignment: .topTrailing) {
+                    if picked {
+                        Text("✓").font(.system(size: 9, weight: .bold)).foregroundColor(.white)
+                            .frame(width: 15, height: 15).background(Circle().fill(color)).offset(x: 4, y: -4)
+                    }
+                }
+                .fxShadow(color: picked ? color.opacity(0.7) : .clear, radius: 10)
+                .scaleEffect(active || picked ? 1.08 : 1)
                 .animation(.easeOut(duration: 0.3), value: active)
-            Text(s.name(k)).font(.system(size: 10.5, weight: .medium)).foregroundColor(color).lineLimit(1).fixedSize()
+            Text(s.name(k)).font(.system(size: 10.5, weight: picked ? .bold : .medium)).foregroundColor(color).lineLimit(1).fixedSize()
             Text("信号 \(s.signals(of: k).filter { $0.grade != "C" }.count)").font(monoF(10)).foregroundColor(Theme.dim)
         }
         .frame(width: 84)
+        .opacity(dimmed ? 0.3 : 1)
+        .saturation(dimmed ? 0.3 : 1)
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { s.toggleSig(k) } }
+        .help(picked ? "再点一次取消" : "点击：命中榜只看「\(s.name(k))」（可多选）")
     }
 }
 

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AI盯盘">
+<meta name="theme-color" content="#090D12">
+<title>AI 盯盘助手 · 手机版</title>
+<script>// iPad（触屏且短边 ≥ 744）自动改用 iPad 版，访问码一起带过去
+if (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) >= 744) location.replace("/pad.html" + location.search);
+</script>
+<script>(function(){ const t = localStorage.getItem("aidp_theme") || "dark"; if (t !== "system") document.documentElement.setAttribute("data-theme", t);
+  else if (!matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.setAttribute("data-theme", "light"); })();</script>
+<script src="/vendor/echarts.min.js"></script>
+<style>
+:root{--bg:#090D12;--panel:#0F151C;--panel2:#141B24;--ink:#E6EDF3;--ink2:#7A8796;--line:#1E2834;--soft:#141B24;--accent:#5B8DEF;
+  --up:#F0605A;--down:#3CC48A;--warn:#E8B931;--f-num:ui-monospace,"SF Mono",Menlo,monospace;color-scheme:dark}
+:root[data-theme="light"]{--bg:#F3F5F8;--panel:#FFFFFF;--panel2:#F1F4F8;--ink:#122033;--ink2:#5A6A80;--line:#DDE3EA;--soft:#F1F4F8;--accent:#2563EB;
+  --up:#D23F31;--down:#16875A;color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,"PingFang SC",system-ui,sans-serif;
+  padding:calc(env(safe-area-inset-top) + 8px) 12px calc(env(safe-area-inset-bottom) + 72px)}
+header{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+header h1{font-size:18px;margin:0;font-weight:700}header .v{font-size:11px;color:var(--ink2)}
+header select{margin-left:auto;font:inherit;font-size:12px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:3px 6px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.search{display:grid;grid-template-columns:1fr 92px 64px;gap:8px;margin-bottom:12px}
+.search input,.search select,.search button{font:inherit;font-size:16px;height:42px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px;min-width:0}
+.search button{background:var(--accent);color:#fff;border:0;font-weight:600}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel);border-top:1px solid var(--line);
+  padding-bottom:env(safe-area-inset-bottom);z-index:9}
+nav.tabs button{font:inherit;font-size:12px;background:none;border:0;color:var(--ink2);padding:8px 0 6px;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav.tabs button b{font-size:19px;font-weight:400;line-height:1}
+nav.tabs button.on{color:var(--accent)}
+.pg{display:none}.pg.on{display:block}
+.note{font-size:12px;color:var(--ink2)}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line)}
+.list li:last-child{border-bottom:0}
+.list .nm{flex:1;min-width:0}.list .nm b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list .nm small{color:var(--ink2);font-size:12px}
+.list .r{text-align:right;font-family:var(--f-num);font-size:14px}
+.up{color:var(--up)}.dn{color:var(--down)}
+.rv p{margin:0 0 8px;font-size:14px}.rv h3{font-size:14px;margin:10px 0 4px;color:var(--accent)}
+.idx{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.idx div{background:var(--panel2);border-radius:8px;padding:8px}.idx b{display:block;font-size:12px;color:var(--ink2);font-weight:400}
+.idx span{font-family:var(--f-num);font-size:15px}
+.tag{font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--ink2);margin-left:4px}
+.warn{border-left:3px solid var(--warn);padding:6px 10px;background:var(--panel2);border-radius:6px;font-size:13px;margin-bottom:10px}
+.foot{font-size:11px;color:var(--ink2);text-align:center;margin-top:16px}
+</style>
+<script src="/live.js"></script>
+</head>
+<body>
+<header><h1>AI 盯盘助手</h1><span class="v" id="ver"></span>
+  <select id="theme" aria-label="界面颜色"><option value="dark">深色</option><option value="light">浅色</option><option value="system">跟随系统</option></select></header>
+
+<section class="pg on" id="pg-live">
+  <form class="search" id="sf"><input id="code" inputmode="text" autocomplete="off" placeholder="代码，如 600519 / 0700 / AAPL" aria-label="股票代码">
+    <select id="market" aria-label="市场"><option>A股</option><option>港股</option><option>纳斯达克</option><option>纽交所</option></select><button>查看</button></form>
+  <div class="card" id="live"><div class="note">输入股票代码查看实时行情。</div></div>
+</section>
+
+<section class="pg" id="pg-review"><div class="card rv" id="review"><div class="note">正在载入复盘…</div></div></section>
+<section class="pg" id="pg-pick"><div id="picks"><div class="note">正在载入选股…</div></div></section>
+<section class="pg" id="pg-fav"><div class="card"><ul class="list" id="favs"><li class="note">正在载入收藏…</li></ul></div>
+  <div class="note">收藏在电脑上的 App 里添加或删除，手机版只能查看。</div></section>
+
+<div class="foot">个人学习研究工具 · 规则输出不构成投资建议</div>
+<nav class="tabs">
+  <button class="on" data-p="live"><b>📈</b>行情</button><button data-p="review"><b>📰</b>复盘</button>
+  <button data-p="pick"><b>🔍</b>选股</button><button data-p="fav"><b>★</b>收藏</button></nav>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = (x, d=2) => x == null || isNaN(x) ? "—" : Number(x).toFixed(d);
+const pc = x => x == null ? "—" : `<span class="${x >= 0 ? 'up' : 'dn'}">${x > 0 ? '+' : ''}${num(x)}%</span>`;
+const api = async p => { const r = await fetch(p); const d = await r.json(); if (!r.ok) throw new Error(d.error || r.statusText); return d; };
+
+function tab(p){
+  document.querySelectorAll(".pg").forEach(x => x.classList.toggle("on", x.id === "pg-" + p));
+  document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
+  window.scrollTo(0, 0);
+  if (p === "live" && window.LivePanel) setTimeout(() => LivePanel.resize(), 50);
+  if (p === "review") loadReview(); if (p === "pick") loadPicks(); if (p === "fav") loadFavs();
+}
+document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => tab(b.dataset.p));
+
+function show(code, market){
+  if (!code) return;
+  $("#code").value = code; $("#market").value = market || "A股";
+  localStorage.setItem("aidp_m_last", JSON.stringify({code, market}));
+  tab("live"); LivePanel.mount($("#live"), code, market || "A股");
+}
+$("#sf").onsubmit = e => { e.preventDefault(); $("#code").blur(); show($("#code").value.trim().toUpperCase(), $("#market").value); };
+
+async function loadReview(){
+  try{
+    const r = await api("/api/review"), d = r.data || {};
+    const parts = String(r.summary || "").split("\n").filter(Boolean).map(l => {
+      const m = l.match(/^【(.+?)】(.*)$/); return m ? `<h3>${esc(m[1])}</h3><p>${esc(m[2])}</p>` : `<p>${esc(l)}</p>`; }).join("");
+    $("#review").innerHTML = `<div class="note">${esc(r.date)} · ${esc(r.kind)}复盘 · 生成于 ${esc((r.created || "").slice(5, 16))}</div>
+      ${(d.indices || []).length ? `<div class="idx" style="margin:10px 0">${d.indices.slice(0, 6).map(x => `<div><b>${esc(x.name)}</b><span>${num(x.price)}</span> ${pc(x.chg)}</div>`).join("")}</div>` : ""}
+      ${parts}${(d.outlook || []).length ? `<h3>明日要点</h3>${d.outlook.map(x => `<p>${esc(x)}</p>`).join("")}` : ""}`;
+  }catch(e){ $("#review").innerHTML = `<div class="note">还没有复盘：${esc(e.message)}。复盘由电脑上的 App 在收盘后自动生成。</div>`; }
+}
+
+async function loadPicks(){
+  try{
+    const d = await api("/api/screener");
+    const day = d.data_date, sig = (d.signals || []).filter(x => x.date === day);
+    const by = {}; sig.forEach(x => (by[x.method] = by[x.method] || []).push(x));
+    $("#picks").innerHTML = `${d.regime && !d.regime.above_ma20 ? `<div class="warn">沪深300 在 20 日线下方：回测显示这种环境下突破类形态普遍跑输大盘。</div>` : ""}
+      <div class="note" style="margin-bottom:8px">${esc(day)} 收盘扫描 ${d.stocks || ""} 只，当日形态信号 ${sig.length} 个（规则机械输出，仅供研究）</div>` +
+      Object.entries(by).map(([m, xs]) => `<div class="card"><b>${esc(m)}</b> <span class="tag">${xs.length} 只</span><ul class="list">${xs.map(x =>
+        `<li data-c="${esc(x.code)}"><div class="nm"><b>${esc(x.name)}</b><small>${esc(x.code)}</small></div>
+          <div class="r">${num(x.close)}<br>${pc(x.pct)}</div></li>`).join("")}</ul></div>`).join("") || `<div class="card note">当天没有形态信号。</div>`;
+    document.querySelectorAll("#picks li[data-c]").forEach(li => li.onclick = () => show(li.dataset.c, "A股"));
+  }catch(e){ $("#picks").innerHTML = `<div class="card note">选股结果暂时取不到：${esc(e.message)}</div>`; }
+}
+
+async function loadFavs(){
+  try{
+    const fs = (await api("/api/db/favorites")).favorites || [];
+    const seen = new Set(), list = fs.filter(f => { const k = f.market + f.code; if (seen.has(k)) return false; seen.add(k); return true; });
+    if (!list.length){ $("#favs").innerHTML = `<li class="note">还没有收藏。</li>`; return; }
+    const mk = f => f.source === "stock" ? f.market : "A股";
+    $("#favs").innerHTML = list.map((f, i) => `<li data-i="${i}"><div class="nm"><b>${esc(f.name || f.code)}</b>
+      <small>${esc(f.code)} · ${{stock:"研判", monitor:"盯盘", screener:"选股"}[f.source] || ""} · ${esc(f.date)}</small></div><div class="r" id="fq${i}">…</div></li>`).join("");
+    document.querySelectorAll("#favs li[data-i]").forEach(li => li.onclick = () => { const f = list[+li.dataset.i]; show(f.code, mk(f)); });
+    const q = await api("/api/quotes?items=" + encodeURIComponent(list.map(f => f.code + ":" + mk(f)).join(",")));
+    list.forEach((f, i) => { const x = q[f.code + ":" + mk(f)]; $("#fq" + i).innerHTML = x ? `${num(x.price)}<br>${pc(x.chg)}` : "—"; });
+  }catch(e){ $("#favs").innerHTML = `<li class="note">收藏暂时取不到：${esc(e.message)}</li>`; }
+}
+
+$("#theme").value = localStorage.getItem("aidp_theme") || "dark";
+$("#theme").onchange = () => { const t = $("#theme").value; localStorage.setItem("aidp_theme", t);
+  const dark = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light"); LivePanel.rerender(); };
+
+(async function(){
+  if (location.search.includes("t=")) history.replaceState(null, "", "/m.html");     // 访问码已存进 cookie，地址栏不再显示
+  try{ const v = await api("/api/version"); $("#ver").textContent = v.short || v.version; }catch(e){}
+  let last = null; try{ last = JSON.parse(localStorage.getItem("aidp_m_last") || "null"); }catch(e){}
+  show((last && last.code) || "600519", (last && last.market) || "A股");
+})();
+</script>
+</body>
+</html>

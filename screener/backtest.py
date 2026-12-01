@@ -280,6 +280,42 @@ def alpha(trades, codes, start):
     return out
 
 
+def fund_layer(trades, codes, start):
+    """业绩层回测：每笔交易按“信号日当天已公告的最新财报”打业绩等级（无未来函数），比较各等级的超额收益（剔除大盘）。"""
+    import bisect
+    import fundamentals
+    book = fundamentals.Book()
+    dates, idx = _ew_index(codes, start)
+
+    def ew(a, b):
+        i = bisect.bisect_right(dates, a) - 1
+        j = bisect.bisect_right(dates, b) - 1
+        return idx[dates[j]] / idx[dates[i]] - 1 if i >= 0 and j >= 0 else None
+
+    def stat(xs):
+        xs = np.array(xs)
+        return {"n": int(len(xs)), "mean": round(float(xs.mean()), 2), "beat": round(float((xs > 0).mean() * 100), 1)} if len(xs) else None
+    rows = []
+    for t in trades:
+        e = ew(t["entry_date"], t["exit_date"])
+        g = book.grade_at(t["code"], t["date"])
+        if e is not None:
+            rows.append((t["method"], t["date"][:4], (g or {}).get("grade", "无"), t["ret"] - e * 100))
+    years = sorted({y for _, y, _, _ in rows})
+    grades = fundamentals.GRADES + ["无"]
+    out = {"by_grade": {}, "by_method": {}, "years": years}
+    for g in grades:
+        out["by_grade"][g] = {"all": stat([x for _, _, gg, x in rows if gg == g]),
+                              "years": {y: stat([x for _, yy, gg, x in rows if gg == g and yy == y]) for y in years}}
+    for f, name in ((lambda g: g not in ("差", "无"), "剔除差"), (lambda g: g in ("优", "良"), "良及以上")):
+        out["by_grade"].setdefault(name, {"all": stat([x for _, _, gg, x in rows if f(gg)]),
+                                          "years": {y: stat([x for _, yy, gg, x in rows if f(gg) and yy == y]) for y in years}})
+    for m in engine.DETECTORS:
+        out["by_method"][m] = {g: stat([x for mm, _, gg, x in rows if mm == m and gg == g]) for g in grades}
+        out["by_method"][m]["良及以上"] = stat([x for mm, _, gg, x in rows if mm == m and gg in ("优", "良")])
+    return out
+
+
 def main(d0="2025-01-01", d1="2099-12-31", workers=None):
     uni = datastore.load_universe()
     jobs = [(u["code"], u["name"], u["float_shares"], d0, d1) for u in uni if os.path.exists(datastore.path(u["code"]))]
@@ -293,6 +329,10 @@ def main(d0="2025-01-01", d1="2099-12-31", workers=None):
                 print("%d/%d  信号 %d  %.0fs" % (i, len(jobs), len(trades), time.time() - t0), flush=True)
     summ = summarize(trades, base)
     summ["alpha"] = alpha(trades, [j[0] for j in jobs], d0)
+    try:
+        summ["fund"] = fund_layer(trades, [j[0] for j in jobs], d0)
+    except Exception as e:  # noqa: BLE001
+        print("业绩层回测跳过：%s" % e, flush=True)
     summ.update({"start": d0, "end": d1, "stocks": len(jobs), "seconds": round(time.time() - t0)})
     json.dump(trades, open(os.path.join(HERE, "cache", "backtest_trades.json"), "w", encoding="utf-8"), ensure_ascii=False)
     json.dump(summ, open(os.path.join(HERE, "cache", "backtest_summary.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
@@ -302,5 +342,26 @@ def main(d0="2025-01-01", d1="2099-12-31", workers=None):
     return summ
 
 
+def main_fund():
+    """只重算业绩层（用已有的 backtest_trades.json，不重跑形态回测）：python3 backtest.py fund"""
+    summ = json.load(open(os.path.join(HERE, "cache", "backtest_summary.json"), encoding="utf-8"))
+    trades = json.load(open(os.path.join(HERE, "cache", "backtest_trades.json"), encoding="utf-8"))
+    codes = [u["code"] for u in datastore.load_universe() if os.path.exists(datastore.path(u["code"]))]
+    summ["fund"] = fund_layer(trades, codes, summ.get("start", "2025-01-01"))
+    json.dump(summ, open(os.path.join(HERE, "cache", "backtest_summary.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    f = summ["fund"]
+    print("业绩等级   笔数   平均超额   跑赢大盘比例   分年超额")
+    for g, v in f["by_grade"].items():
+        if v["all"]:
+            print("  %-6s %6d   %+6.2f%%   %5.1f%%   %s" % (g, v["all"]["n"], v["all"]["mean"], v["all"]["beat"],
+                                                 {y: x["mean"] for y, x in v["years"].items() if x}))
+    print("\n分方法（平均超额 %，括号内笔数）")
+    for m, d in f["by_method"].items():
+        print("  %-8s " % m + "  ".join("%s %s" % (g, "%+.2f(%d)" % (x["mean"], x["n"]) if x else "—") for g, x in d.items()))
+
+
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    if sys.argv[1:2] == ["fund"]:
+        main_fund()
+    else:
+        main(*sys.argv[1:3])

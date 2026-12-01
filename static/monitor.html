@@ -59,7 +59,26 @@
 .nodes{display:flex;justify-content:space-between;margin:12px 6px 6px;position:relative}
 .nodes::before{content:"";position:absolute;left:30px;right:30px;top:21px;border-top:1px dashed var(--line)}
 .node{text-align:center;position:relative;font-size:10.5px;width:90px}
-.node .c{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;margin:0 auto 4px;font-weight:800;font-size:16px;border:2px solid;background:var(--panel)}
+.node .c{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;margin:0 auto 4px;font-weight:800;font-size:16px;border:2px solid;background:var(--panel);transition:transform .15s,box-shadow .15s}
+/* 六个信号节点 = 命中列表的筛选开关：选中的加亮放大，其余变淡；都不选 = 全部 */
+.node{cursor:pointer;user-select:none;transition:opacity .15s,filter .15s}
+.node:hover .c{transform:scale(1.06)}
+.nodes.filt .node.off{opacity:.3;filter:grayscale(.7)}
+.node.on .c{transform:scale(1.12);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 35%,transparent),0 0 14px color-mix(in srgb,var(--c) 60%,transparent)}
+.node .c{position:relative}
+.node.on .c::after{content:"✓";position:absolute;top:-5px;right:-5px;font-size:10px;width:15px;height:15px;line-height:15px;border-radius:50%;background:var(--c);color:#fff}
+.node.on .nm2{font-weight:700}
+.fbar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:7px;font-size:11px}
+.fbar .lab{color:var(--faint);margin-right:1px}
+.fbar .sep{width:1px;height:14px;background:var(--line);margin:0 3px}
+.fchip{border:1px solid var(--line);background:var(--panel2);color:var(--ink2);border-radius:99px;padding:1px 9px;font-size:11px;cursor:pointer}
+.fchip i{font-style:normal;font:10px var(--f-num);opacity:.75;margin-left:3px}
+.fchip.on{background:var(--gold);border-color:var(--gold);color:#0b0f14;font-weight:700}
+.fchip.clr{border-style:dashed;color:var(--bad);border-color:color-mix(in srgb,var(--bad) 60%,transparent)}
+.fchip.sigc{border-color:var(--c);color:var(--c);font-weight:700}
+.stag{display:inline-block;font-size:10px;font-weight:800;line-height:15px;width:16px;text-align:center;border-radius:4px;border:1px solid var(--c);color:var(--c);background:color-mix(in srgb,var(--c) 12%,transparent);margin-left:2px;vertical-align:1px}
+.stag.me{background:var(--c);color:#fff}
+.stag.rej{opacity:.45;text-decoration:line-through}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
 .tile{background:var(--panel2);border-radius:8px;padding:6px 10px}
 .tile .k{font-size:10.5px;color:var(--warn)}
@@ -160,8 +179,9 @@
       </div>
     </div>
     <div class="col">
-      <div class="card hits"><h2>★ 命中 · 纪律通过 <b id="hit-n">0</b><span style="margin-left:auto;font-size:11px;font-weight:400;color:var(--ink2)" id="hit-sub"></span></h2>
-        <div style="font-size:10.5px;color:var(--faint)">纪律分 ≥ 60 才算命中；被剔除的在下方“监控流水”里</div>
+      <div class="card hits"><h2>★ 命中 · 纪律通过 <b id="hit-n">0</b><small id="hit-tot" class="num" style="font-size:12px;font-weight:400;color:var(--ink2);margin-left:-4px"></small><span style="margin-left:auto;font-size:11px;font-weight:400;color:var(--ink2)" id="hit-sub"></span></h2>
+        <div style="font-size:10.5px;color:var(--faint)">纪律分 ≥ 60 才算命中；被剔除的在下方“监控流水”里；点上方六个信号字可筛选</div>
+        <div class="fbar" id="fbar"></div>
         <div class="hitlist" id="hits"></div></div>
       <div class="card stream"><div class="tt"><span>监控流水 · 全部 <b id="s-n" style="color:var(--ink)">0</b></span><span style="color:var(--bad)">纪律剔除 <b id="s-rej">0</b></span></div>
         <div style="overflow:auto;flex:1;margin-top:6px" id="stream"></div></div>
@@ -191,6 +211,26 @@ const EST = {cn: {1500: "约 3 分钟", 3000: "约 5 分钟", 0: "约 8 分钟"}
 const sigDate = () => mode === "live" ? liveDate : (R ? R.date : $("#r-date").value);
 const favBtn = s => FAV.btn({source: "monitor", market: MK, date: sigDate(), code: s.code, name: s.name, method: s.strategy_name, price: s.price});
 const grade = g => g === "A" ? "var(--gold)" : g === "B" ? "var(--good)" : "var(--bad)";
+// ---- 命中列表筛选：信号（六个节点）× 纪律分段 × 等级，三组取交集；组内多选取并集；某组都不选 = 不限。存 localStorage ----
+const lsGet = (k) => { try { return new Set(JSON.parse(localStorage.getItem(k)) || []); } catch (e) { return new Set(); } };
+const F = {sig: lsGet("aidp_mon_fsig"), band: lsGet("aidp_mon_fband"), grade: lsGet("aidp_mon_fgrade")};
+const F_KEY = {sig: "aidp_mon_fsig", band: "aidp_mon_fband", grade: "aidp_mon_fgrade"};
+const BANDS = [["80", "≥80", x => x >= 80], ["70", "70–79", x => x >= 70 && x < 80], ["60", "60–69", x => x >= 60 && x < 70]];
+const GRADE_LB = {A: "A 可执行", B: "B 观察", C: "C 不建议"};
+const sigSel = () => [...F.sig].filter(k => ORDER.includes(k));   // 切到美股时 A股专有的“板”自动失效
+function passF(s, skip) {
+  const sg = sigSel();
+  if (skip !== "sig" && sg.length && !sg.includes(s.strategy)) return false;
+  if (skip !== "band" && F.band.size && !BANDS.some(([k, , f]) => F.band.has(k) && f(s.score))) return false;
+  if (skip !== "grade" && F.grade.size && !F.grade.has(s.grade)) return false;
+  return true;
+}
+const anyF = () => sigSel().length + F.band.size + F.grade.size > 0;
+function toggleF(g, v) {
+  if (v == null) F[g].clear(); else F[g].has(v) ? F[g].delete(v) : F[g].add(v);
+  localStorage.setItem(F_KEY[g], JSON.stringify([...F[g]]));
+  renderAll();
+}
 function setSeg(id, v) { document.querySelectorAll(id + " button").forEach(b => b.classList.toggle("on", b.dataset.v === v)); }
 
 async function loadMeta() {
@@ -269,22 +309,38 @@ function renderAll(freshKeys) {
   const last4 = hits.slice(-4).reverse();
   $("#minis").innerHTML = last4.map(s => `<div class="mini" style="border-color:${CARDS[s.strategy].color}"><b>${esc(s.name)}</b><span style="color:${CARDS[s.strategy].color};font-size:10.5px">${esc(s.strategy_name)} · ${s.score}</span></div>`).join("")
     + "<div></div>".repeat(Math.max(0, 4 - last4.length));
-  $("#nodes").innerHTML = ORDER.map(k => { const c = CARDS[k], n = hits.filter(s => s.strategy === k).length;
-    return `<div class="node"><div class="c" style="color:${c.color};border-color:${c.color};background:color-mix(in srgb,${c.color} 16%,var(--panel))">${c.char}</div>
-      <div style="color:${c.color}">${esc(META.strategies[k])}</div><div class="dim">信号 ${n}</div></div>`; }).join("");
+  const sg = sigSel();
+  $("#nodes").classList.toggle("filt", sg.length > 0);
+  $("#nodes").innerHTML = ORDER.map(k => { const c = CARDS[k], n = hits.filter(s => s.strategy === k).length, on = sg.includes(k);
+    return `<div class="node ${on ? "on" : "off"}" data-sig="${k}" style="--c:${c.color}" title="${on ? "再点一次取消" : "点击：右侧只看「" + esc(META.strategies[k]) + "」（可多选）"}"><div class="c" style="color:${c.color};border-color:${c.color};background:color-mix(in srgb,${c.color} ${on ? 30 : 16}%,var(--panel))">${c.char}</div>
+      <div class="nm2" style="color:${c.color}">${esc(META.strategies[k])}</div><div class="dim">信号 ${n}</div></div>`; }).join("");
   $("#t-pool").textContent = fmtN(META.stocks); $("#t-cand").textContent = fmtN(count); $("#t-rej").textContent = rej;
   $("#t-log").textContent = "第 " + logs.length + " 行";
-  $("#hit-n").textContent = hits.length;
-  $("#hit-sub").textContent = hits.length ? `A 可执行 ${hits.filter(s => s.grade === "A").length} · B 观察 ${hits.filter(s => s.grade === "B").length} · 共振 ${resCodes.size}` : "";
-  $("#hits").innerHTML = hits.length ? hits.slice().reverse().map(s => { const c = CARDS[s.strategy].color, A = s.grade === "A";
+  // 每只股票到目前为止触发过的全部信号（含被纪律剔除的，淡显划线），用于卡片上的多信号字标
+  const allBy = shown.reduce((m, s) => { const o = (m[s.code] = m[s.code] || {}); if (!o[s.strategy] || s.score > o[s.strategy].score) o[s.strategy] = s; return m; }, {});
+  const tags = s => { const o = allBy[s.code] || {}, ks = ORDER.filter(k => o[k]);
+    return ks.length < 2 ? "" : ks.map(k => { const x = o[k], h = x.grade !== "C";
+      return `<span class="stag ${k === s.strategy ? "me" : ""} ${h ? "" : "rej"}" style="--c:${CARDS[k].color}" title="${esc(x.strategy_name)} · ${x.time} · ${x.score} 分${h ? "" : "（纪律剔除）"}">${CARDS[k].char}</span>`; }).join(""); };
+  const fh = hits.filter(s => passF(s)), fa = fh.filter(s => s.grade === "A").length, fon = anyF();
+  const fres = new Set(fh.map(s => s.code).filter(c => resCodes.has(c)));
+  $("#hit-n").textContent = fh.length;
+  $("#hit-tot").textContent = fon ? `/ ${hits.length}` : "";
+  $("#hit-sub").textContent = fh.length ? `A 可执行 ${fa} · B 观察 ${fh.length - fa} · 共振 ${fres.size}` : "";
+  const cnt = (g, f) => hits.filter(s => passF(s, g) && f(s)).length;
+  const grades = [...new Set(["A", "B"].concat(hits.map(s => s.grade), [...F.grade]))].sort();   // 命中只有 A/B（C 已被纪律剔除）
+  $("#fbar").innerHTML = `<span class="lab">纪律分</span>` + BANDS.map(([k, t, f]) => `<button class="fchip ${F.band.has(k) ? "on" : ""}" data-f="band" data-v="${k}">${t}<i>${cnt("band", s => f(s.score))}</i></button>`).join("")
+    + `<span class="sep"></span><span class="lab">等级</span>` + grades.map(g => `<button class="fchip ${F.grade.has(g) ? "on" : ""}" data-f="grade" data-v="${g}">${GRADE_LB[g] || g}<i>${cnt("grade", s => s.grade === g)}</i></button>`).join("")
+    + (sg.length ? `<span class="sep"></span><span class="lab">信号</span>` + sg.map(k => `<button class="fchip sigc" style="--c:${CARDS[k].color}" data-f="sig" data-v="${k}" title="取消这个信号">${CARDS[k].char} ×</button>`).join("") : "")
+    + (fon ? `<button class="fchip clr" data-f="all" style="margin-left:auto">清除筛选</button>` : "");
+  $("#hits").innerHTML = fh.length ? fh.slice().reverse().map(s => { const c = CARDS[s.strategy].color, A = s.grade === "A";
     return `<div class="hitrow ${key(s) === selKey ? "sel" : ""}" data-k="${key(s)}" style="--c:${c}"><span class="lb"></span><b class="num">${s.time}</b>
       <div style="min-width:0"><span class="nm">${esc(s.name)}</span> <span class="num dim" style="font-size:10px">${esc(s.code)}</span>
-        ${resCodes.has(s.code) ? '<span class="gp" style="background:var(--good);color:#06110c">共振</span>' : ""}
+        ${resCodes.has(s.code) ? '<span class="gp" style="background:var(--good);color:#06110c">共振</span>' : ""}${tags(s)}
         <div class="sub2"><b style="color:${c}">${esc(s.strategy_name)}</b> 量比 ${s.lb.toFixed(1)} · 涨 ${sgn(s.chg, 1)} · 止损 ${s.stop.toFixed(2)}</div></div>
       ${favBtn(s)}<div class="scb" style="color:${A ? "var(--gold)" : "var(--good)"}">${s.score}
         <div><span class="gp" style="${A ? "background:var(--gold);color:#0b0f14" : "border:1px solid var(--good);color:var(--good)"}">${A ? "A 可执行" : "B 观察"}</span></div>
         ${finished && s.after ? `<div class="num ${cls(s.after.close)}" style="font-size:9.5px;font-weight:400">收 ${sgn(s.after.close, 1)}</div>` : ""}</div></div>`; }).join("")
-    : `<div class="empty" style="padding:40px 0">还没有命中</div>`;
+    : `<div class="empty" style="padding:40px 0">${hits.length ? `没有符合筛选条件的命中（共 ${hits.length} 条）` : "还没有命中"}</div>`;
   $("#s-n").textContent = shown.length; $("#s-rej").textContent = rej;
   $("#stream").innerHTML = shown.slice().reverse().slice(0, 300).map(s => { const h = s.grade !== "C";
     return `<div class="srow ${h ? "hit" : "rej"}" data-k="${key(s)}"><span class="num">${s.time}</span><span style="color:${h ? "var(--gold)" : "var(--bad)"}">${h ? "★" : "✕"}</span>
@@ -353,6 +409,10 @@ async function renderFactor() {
     <circle cx="${xs(s.t)}" cy="${ys(s.price)}" r="4" fill="#F0605A" stroke="var(--panel)" stroke-width="2"/></svg>`;
 }
 document.addEventListener("click", e => {
+  const nd = e.target.closest(".node[data-sig]");
+  if (nd) return toggleF("sig", nd.dataset.sig);
+  const fc = e.target.closest(".fchip[data-f]");
+  if (fc) { if (fc.dataset.f === "all") { ["sig", "band", "grade"].forEach(g => { F[g].clear(); localStorage.setItem(F_KEY[g], "[]"); }); return renderAll(); } return toggleF(fc.dataset.f, fc.dataset.v); }
   const r = e.target.closest(".hitrow,.srow");
   if (r && !e.target.closest(".star")) { selKey = r.dataset.k; renderAll(); renderFactor(); }
 });

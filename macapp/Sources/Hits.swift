@@ -2,28 +2,112 @@ import SwiftUI
 
 enum Page: Hashable { case dashboard, review, monitor, screener, stock }
 
+// MARK: - 命中榜筛选（与网页版 monitor.html 一致）
+
+let scoreBands: [(key: String, label: String, lo: Int, hi: Int)] = [("80", "≥80", 80, 1000), ("70", "70–79", 70, 79), ("60", "60–69", 60, 69)]
+let gradeLabel: [String: String] = ["A": "A 可执行", "B": "B 观察", "C": "C 不建议"]
+
+extension Store {
+    /// 当前市场有效的信号筛选（切到美股时 A股专有的“板”自动失效）
+    var sigSel: [String] { order.filter { fSig.contains($0) } }
+    var anyFilter: Bool { !sigSel.isEmpty || !fBand.isEmpty || !fGrade.isEmpty }
+    func passF(_ x: Signal, skip: String? = nil) -> Bool {
+        let sg = sigSel
+        if skip != "sig", !sg.isEmpty, !sg.contains(x.strategy) { return false }
+        if skip != "band", !fBand.isEmpty, !scoreBands.contains(where: { fBand.contains($0.key) && x.score >= $0.lo && x.score <= $0.hi }) { return false }
+        if skip != "grade", !fGrade.isEmpty, !fGrade.contains(x.grade) { return false }
+        return true
+    }
+    func toggleSig(_ k: String) { if fSig.contains(k) { fSig.remove(k) } else { fSig.insert(k) } }
+    func clearFilters() { fSig = []; fBand = []; fGrade = [] }
+    /// 每只股票到目前为止触发过的全部信号（含被剔除的；同一战法取最高分那条），用于多信号字标
+    var sigsByCode: [String: [String: Signal]] {
+        var m: [String: [String: Signal]] = [:]
+        for x in shown where (m[x.code]?[x.strategy]?.score ?? -1) < x.score { m[x.code, default: [:]][x.strategy] = x }
+        return m
+    }
+}
+
+struct FilterChip: View {
+    let text: String
+    var count: Int? = nil
+    let on: Bool
+    var tint: Color = Theme.gold
+    var dashed = false
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 3) {
+                Text(text).font(.system(size: 11, weight: on ? .bold : .regular))
+                if let c = count { Text("\(c)").font(monoF(9.5)).opacity(0.75) }
+            }
+            .lineLimit(1).fixedSize()
+            .foregroundColor(on ? Theme.bg : (dashed ? Theme.red : tint == Theme.gold ? Theme.dim : tint))
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .background(Capsule().fill(on ? tint : Theme.panel2))
+            .overlay(Capsule().stroke(on ? tint : (dashed ? Theme.red.opacity(0.6) : (tint == Theme.gold ? Theme.line : tint)),
+                                      style: StrokeStyle(lineWidth: 1, dash: dashed ? [3, 2] : [])))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct HitFilterBar: View {
+    @EnvironmentObject var s: Store
+    var body: some View {
+        let hits = s.passed
+        let grades = Array(Set(["A", "B"] + hits.map { $0.grade } + Array(s.fGrade))).sorted()
+        let sg = s.sigSel
+        ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 5) {
+            Text("纪律分").font(.system(size: 10.5)).foregroundColor(Theme.faint).fixedSize()
+            ForEach(scoreBands, id: \.key) { b in
+                FilterChip(text: b.label, count: hits.filter { s.passF($0, skip: "band") && $0.score >= b.lo && $0.score <= b.hi }.count,
+                           on: s.fBand.contains(b.key)) { if s.fBand.contains(b.key) { s.fBand.remove(b.key) } else { s.fBand.insert(b.key) } }
+            }
+            Rectangle().fill(Theme.line).frame(width: 1, height: 13)
+            Text("等级").font(.system(size: 10.5)).foregroundColor(Theme.faint).fixedSize()
+            ForEach(grades, id: \.self) { g in
+                FilterChip(text: gradeLabel[g] ?? g, count: hits.filter { s.passF($0, skip: "grade") && $0.grade == g }.count,
+                           on: s.fGrade.contains(g)) { if s.fGrade.contains(g) { s.fGrade.remove(g) } else { s.fGrade.insert(g) } }
+            }
+            if !sg.isEmpty {
+                Rectangle().fill(Theme.line).frame(width: 1, height: 13)
+                ForEach(sg, id: \.self) { k in
+                    FilterChip(text: (s.card(k)?.char ?? k) + " ×", on: false, tint: s.color(k)) { s.toggleSig(k) }
+                }
+            }
+            if s.anyFilter { FilterChip(text: "清除筛选", on: false, dashed: true) { s.clearFilters() } }
+        }.padding(.vertical, 1) }
+    }
+}
+
 // MARK: - 命中榜：纪律分 ≥ 60、未被剔除的信号单独醒目显示
 
 struct HitBoard: View {
     @EnvironmentObject var s: Store
     var body: some View {
-        let hits = Array(s.passed.reversed())
+        let all = s.passed
+        let hits = Array(all.filter { s.passF($0) }.reversed())
         let a = hits.filter { $0.grade == "A" }.count
+        let res = Set(s.resonance)
+        let resN = Set(hits.map { $0.code }).intersection(res).count
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("★").font(.system(size: 18, weight: .bold)).foregroundColor(Theme.gold)
                 Text("命中 · 纪律通过").font(.system(size: 16, weight: .bold)).foregroundColor(Theme.gold)
                 Text("\(hits.count)").font(monoF(22, .bold)).foregroundColor(Theme.gold).contentTransition(.numericText())
+                if s.anyFilter { Text("/ \(all.count)").font(monoF(12)).foregroundColor(Theme.dim) }
                 Spacer()
-                Text("A 可执行 \(a) · B 观察 \(hits.count - a) · 共振 \(s.resonance.count)")
+                Text("A 可执行 \(a) · B 观察 \(hits.count - a) · 共振 \(resN)")
                     .font(.system(size: 11)).foregroundColor(Theme.dim)
             }
-            Text("纪律分 ≥ 60 才算命中；被剔除的在下方“监控流水”里").font(.system(size: 10.5)).foregroundColor(Theme.faint)
+            Text("纪律分 ≥ 60 才算命中；被剔除的在下方“监控流水”里；点上方六个信号字可筛选").font(.system(size: 10.5)).foregroundColor(Theme.faint)
+            HitFilterBar()
             if hits.isEmpty {
                 Spacer()
                 VStack(spacing: 6) {
                     Text("☆").font(.system(size: 28)).foregroundColor(Theme.gold.opacity(0.4))
-                    Text("还没有命中").foregroundColor(Theme.dim)
+                    Text(all.isEmpty ? "还没有命中" : "没有符合筛选条件的命中（共 \(all.count) 条）").foregroundColor(Theme.dim)
                 }
                 .frame(maxWidth: .infinity)
                 Spacer()
@@ -69,6 +153,7 @@ struct HitRow: View {
                                 .padding(.horizontal, 5).padding(.vertical, 1)
                                 .background(Capsule().fill(Theme.green))
                         }
+                        SigTags(sig: sig)
                     }
                     HStack(spacing: 6) {
                         Text(sig.strategy_name).font(.system(size: 11, weight: .semibold)).foregroundColor(c)
@@ -105,6 +190,30 @@ struct HitRow: View {
         .animation(.easeOut(duration: 0.4), value: fresh)
         .contentShape(Rectangle())
         .onTapGesture { s.selectedID = sig.id }
+    }
+}
+
+/// 一只股票满足多个信号时，用与 LIVE FLOW 节点同色的小字标全部标出；本卡对应的那个实心，被纪律剔除的淡显划线
+struct SigTags: View {
+    @EnvironmentObject var s: Store
+    let sig: Signal
+    var body: some View {
+        let o = s.sigsByCode[sig.code] ?? [:]
+        let ks = s.order.filter { o[$0] != nil }
+        if ks.count >= 2 {
+            HStack(spacing: 2) {
+                ForEach(ks, id: \.self) { k in
+                    let x = o[k]!, c = s.color(k), me = k == sig.strategy, hit = x.grade != "C"
+                    Text(s.card(k)?.char ?? "").font(.system(size: 9.5, weight: .heavy))
+                        .foregroundColor(me ? .white : c).strikethrough(!hit, color: c)
+                        .frame(width: 15, height: 15)
+                        .background(RoundedRectangle(cornerRadius: 3).fill(me ? c : c.opacity(0.12)))
+                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(c, lineWidth: 1))
+                        .opacity(hit ? 1 : 0.45)
+                        .help("\(x.strategy_name) · \(x.time) · \(x.score) 分" + (hit ? "" : "（纪律剔除）"))
+                }
+            }
+        }
     }
 }
 

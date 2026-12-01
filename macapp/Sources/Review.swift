@@ -215,7 +215,7 @@ struct AMarketCard: View {
                     .frame(height: 100, alignment: .bottom)
                     Text("单位：万亿").font(.system(size: 9.5)).foregroundColor(Theme.faint)
                 }
-                .padding(12).frame(width: 300, alignment: .topLeading)
+                .padding(12).frame(width: 300, alignment: .topLeading).frame(maxHeight: .infinity, alignment: .top)
                 .background(RoundedRectangle(cornerRadius: 9).fill(Theme.panel2))
                 // 涨跌分布
                 VStack(alignment: .leading, spacing: 8) {
@@ -250,7 +250,7 @@ struct AMarketCard: View {
                     .frame(height: 100, alignment: .bottom)
                     Text("中位数 \(pctText(b["median"])) · 平均 \(pctText(b["mean"]))").font(.system(size: 11)).foregroundColor(Theme.dim)
                 }
-                .padding(12).frame(maxWidth: .infinity, alignment: .topLeading)
+                .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(RoundedRectangle(cornerRadius: 9).fill(Theme.panel2))
                 // 涨停
                 VStack(alignment: .leading, spacing: 6) {
@@ -270,9 +270,10 @@ struct AMarketCard: View {
                         }
                     }
                 }
-                .padding(12).frame(width: 380, alignment: .topLeading)
+                .padding(12).frame(width: 380, alignment: .topLeading).frame(maxHeight: .infinity, alignment: .top)
                 .background(RoundedRectangle(cornerRadius: 9).fill(Theme.panel2))
             }
+            .fixedSize(horizontal: false, vertical: true)   // 三个框同高：以内容最多的那个为准
         }
         .padding(14).panel()
     }
@@ -337,6 +338,7 @@ struct FlowCard: View {
 
 struct SectorBlock: View {
     let b: JV
+    var minH: CGFloat = 0
     var body: some View {
         let z = b["zdf"].num ?? 0
         VStack(alignment: .leading, spacing: 5) {
@@ -361,33 +363,49 @@ struct SectorBlock: View {
                 }
             }
         }
-        .padding(10).frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(GeometryReader { g in Color.clear.preference(key: SectorCellH.self, value: g.size.height) })
+        .frame(minHeight: minH, alignment: .top)
+        .padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 8).fill(Theme.panel2))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.up(z).opacity(0.35)))
     }
 }
 
+struct SectorCellH: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// 板块：5 行 × 4 列，所有格子同宽同高（以内容最多的那格为准，内容变了自动重算）
 struct SectorCard: View {
     let r: JV
+    @State private var cellH: CGFloat = 0
     var body: some View {
         let s = r["sectors"]
+        let cols: [(String, [JV])] = [("行业领涨（申万二级）", s["top"].arr), ("行业领跌（申万二级）", s["bottom"].arr),
+                                      ("概念领涨", s["concept_top"].arr), ("概念领跌", s["concept_bottom"].arr)]
+        let n = cols.map { min(5, $0.1.count) }.max() ?? 0
         VStack(alignment: .leading, spacing: 10) {
             CardTitle(n: "5", title: "板块涨跌与主要原因", sub: "原因 = 资金 + 涨跌家数 + 龙头/成分股 + 外围联动 + 当天相关快讯（东方财富 7×24）")
-            HStack(alignment: .top, spacing: 10) {
-                col("行业领涨（申万二级）", s["top"].arr)
-                col("行业领跌（申万二级）", s["bottom"].arr)
-                col("概念领涨", s["concept_top"].arr)
-                col("概念领跌", s["concept_bottom"].arr)
+            Grid(alignment: .topLeading, horizontalSpacing: 10, verticalSpacing: 8) {
+                GridRow {
+                    ForEach(cols, id: \.0) { c in
+                        Text(c.0).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.dim).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                ForEach(0..<n, id: \.self) { i in
+                    GridRow {
+                        ForEach(cols, id: \.0) { c in
+                            if i < c.1.count { SectorBlock(b: c.1[i], minH: cellH) } else { Color.clear.frame(maxWidth: .infinity) }
+                        }
+                    }
+                }
             }
+            .onPreferenceChange(SectorCellH.self) { h in if abs(h - cellH) > 0.5 { cellH = h } }
         }
         .padding(14).panel()
-    }
-    func col(_ t: String, _ bs: [JV]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(t).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.dim)
-            ForEach(bs.prefix(5), id: \.self) { SectorBlock(b: $0) }
-        }
-        .frame(maxWidth: .infinity, alignment: .top)
+        .onChange(of: r) { _, _ in cellH = 0 }
     }
 }
 
@@ -408,6 +426,25 @@ struct PicksCompareCard: View {
             if ms.isEmpty {
                 Text("上一交易日没有存入数据库的选股，或还没有比对结果").font(.system(size: 12)).foregroundColor(Theme.faint)
             } else {
+                HStack(alignment: .top, spacing: 16) {     // 主力选股 / AI 盯盘 各成一张卡片并排，中间留出间隔
+                    table("主力选股", ms.filter { $0["source"].str == "screener" })
+                    table("AI 盯盘", ms.filter { $0["source"].str != "screener" })
+                }
+                .fixedSize(horizontal: false, vertical: true)   // 两张卡片同高
+            }
+        }
+        .padding(14).panel()
+    }
+    func table(_ title: String, _ ms: [JV]) -> some View {
+        let c = title == "主力选股" ? Theme.yellow : Theme.green
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                RoundedRectangle(cornerRadius: 2).fill(c).frame(width: 4, height: 14)
+                Text(title).font(.system(size: 13, weight: .bold))
+                Text("\(ms.count) 个方法").font(.system(size: 11)).foregroundColor(Theme.dim)
+            }
+            .padding(.bottom, 4)
+            if ms.isEmpty { Text("没有比对结果").font(.system(size: 12)).foregroundColor(Theme.faint) } else {
                 HStack(spacing: 0) {
                     Text("方法").frame(maxWidth: .infinity, alignment: .leading)
                     Text("条数").frame(width: 60, alignment: .trailing)
@@ -420,7 +457,7 @@ struct PicksCompareCard: View {
                 ForEach(ms, id: \.self) { m in
                     HStack(spacing: 0) {
                         HStack(spacing: 5) {
-                            Text(m["source"].str == "screener" ? "选股" : (m["market"].str == "us" ? "盯盘·美" : "盯盘")).font(.system(size: 10, weight: .bold)).foregroundColor(Theme.faint)
+                            if m["market"].str == "us" { Text("美").font(.system(size: 10, weight: .bold)).foregroundColor(Theme.faint) }
                             Text(m["method"].str).font(.system(size: 12.5, weight: .semibold))
                             Text(m["tier"].str).font(.system(size: 10)).foregroundColor(Theme.dim)
                         }
@@ -431,10 +468,14 @@ struct PicksCompareCard: View {
                         Text(pctText(m["ex1"])).font(monoF(12)).foregroundColor(Theme.up(m["ex1"].num ?? 0)).frame(width: 80, alignment: .trailing)
                         Text(m["beat1"].num.map { String(format: "%.0f%%", $0) } ?? "—").font(monoF(12)).frame(width: 80, alignment: .trailing)
                     }
+                    .padding(.vertical, 2)
                 }
             }
         }
-        .padding(14).panel()
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 9).fill(Theme.panel2))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(c.opacity(0.35)))
     }
 }
 

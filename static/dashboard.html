@@ -12,7 +12,8 @@ body{overflow-x:hidden}
 .wrap{padding:10px 16px 16px !important}
 .bgglow{position:fixed;inset:0;pointer-events:none;z-index:-1;
   background:radial-gradient(700px 500px at 0 0,rgba(34,211,238,.10),transparent),radial-gradient(700px 500px at 100% 0,rgba(167,139,250,.10),transparent)}
-.hero{display:grid;grid-template-columns:300px repeat(6,minmax(0,1fr));gap:12px;height:156px}
+.ht{padding:10px 14px;min-width:0;overflow:hidden}
+.hero{display:grid;grid-template-columns:316px repeat(6,minmax(0,1fr));gap:12px;height:156px}
 .ht h1{margin:0;font-size:30px;font-weight:900;display:flex;align-items:center;gap:10px}
 .ht h1 span.t{background:linear-gradient(90deg,var(--hi),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
 .ht .s{color:var(--ink2);font-size:12.5px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
@@ -69,6 +70,16 @@ body{overflow-x:hidden}
 .side{display:flex;flex-direction:column;gap:10px;overflow:auto}
 .side .pnl{overflow:visible}
 .mt td,.mt th{padding:3px 4px !important;border:0 !important;font-size:11.5px}
+.picks tbody tr{cursor:pointer}
+.picks tbody tr:hover td{background:rgba(91,141,239,.08)}
+.picks .nm{cursor:pointer}.picks .nm:hover b{color:var(--accent);text-decoration:underline}
+.subbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;margin-top:10px;flex:none}
+.subbar .seg2{margin-left:0}.subbar .seg2 button{padding:2px 10px;font-size:12px}
+.subbar .nbtn{border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:6px;padding:1px 9px;font:600 12px var(--f-num);cursor:pointer}
+.subbar .nbtn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.sday{display:inline-block;margin:1px 6px 1px 0;padding:1px 6px;border-radius:5px;background:var(--panel2);font-size:10.5px;white-space:nowrap}
+.sday i{font-style:normal;color:var(--ink2);margin-right:3px}
+.bsub{display:block;font-size:10.5px;line-height:1.5;white-space:nowrap}
 .fav{display:flex;gap:8px;align-items:center;padding:3px 0;cursor:pointer}
 .init{margin-top:12px;padding:12px;border-radius:12px;border:1.5px solid var(--warn);background:var(--panel)}
 @media (max-width:1300px){.hero{grid-template-columns:repeat(3,1fr);height:auto}.ht{grid-column:1/-1}.charts{grid-template-columns:1fr;height:auto}.cc{height:250px}.main{grid-template-columns:1fr;height:auto}}
@@ -80,7 +91,7 @@ body{overflow-x:hidden}
 <div class="wrap">
   <nav class="top"></nav>
   <div class="hero">
-    <div class="ht">
+    <div class="ht neon" style="--c:var(--cyan)">
       <h1><span style="color:var(--cyan)">⌇</span><span class="t">数据驾驶舱</span></h1>
       <div class="s">选股 · 盯盘 · 复盘 全部入库，次日自动比对 <span class="vpill" id="ver"></span></div>
       <div class="clock"><b id="clock">--:--:--</b><small id="clock-sub"></small></div>
@@ -102,11 +113,11 @@ body{overflow-x:hidden}
     <div class="neon pnl" style="--c:var(--nblue)"><div class="stitle"><span>按天查询</span><span id="ndays"></span></div><div id="dates"></div></div>
     <div class="neon pnl dp" style="--c:var(--cyan)">
       <div class="hd"><h2 id="day-title">—</h2><span class="dim" id="day-wd"></span>
-        <div class="seg2" id="seg"><button data-s="all" class="on">全部</button><button data-s="screener">主力选股</button><button data-s="monitor">AI 盯盘</button><button data-s="stock">个股研判</button></div></div>
+        <div class="seg2" id="seg"><button data-s="all" class="on">全部</button><button data-s="screener">主力选股</button><button data-s="monitor">AI 盯盘</button><button data-s="stock">个股研判</button><button data-s="both" title="交集：同一天主力选股和 AI 盯盘都选中；连续选中：截至这天连续 N 天被选中">交集 · 连续</button></div></div>
       <div id="day-review"></div>
       <div class="chips" id="day-methods"></div>
       <div id="day-stock"></div>
-      <div class="picks"><table class="num"><thead><tr>
+      <div class="picks"><table class="num"><thead id="picks-head"><tr>
         <th class="l"></th><th class="l">股票</th><th class="l">来源 · 方法</th><th class="l">等级</th><th>信号价</th><th>当日收</th>
         <th>T+1</th><th>T+3</th><th>T+5</th><th>超额T+1</th><th>5日最高</th><th>止损</th></tr></thead><tbody id="picks"></tbody></table>
         <div class="empty" id="picks-empty" hidden>这一天没有记录</div></div>
@@ -131,6 +142,7 @@ body{overflow-x:hidden}
   </div>
 </div>
 <script src="/common.js"></script>
+<script src="/stockcard.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const COLORS = {"筹码峰突破": "#5B8DEF", "箱体突破": "#3CC48A", "假跌破回升": "#F08A3C", "底部三K反转": "#E8B931", "涨停换筹": "#A178F0",
@@ -253,6 +265,87 @@ async function loadDay() {
   renderDay();
 }
 
+const HEAD_PICKS = `<tr><th class="l"></th><th class="l">股票</th><th class="l">来源 · 方法</th><th class="l">等级</th><th>信号价</th><th>当日收</th>
+  <th>T+1</th><th>T+3</th><th>T+5</th><th>超额T+1</th><th>5日最高</th><th>止损</th></tr>`;
+const HEAD_BOTH = `<tr><th class="l"></th><th class="l">股票</th><th class="l">主力选股 · 方法</th><th class="l">分数</th><th>信号价</th>
+  <th class="l">AI 盯盘 · 方法</th><th class="l">等级</th><th>触发价</th><th title="盯盘触发价 → 当日收盘">当日收</th>
+  <th title="以下按主力选股信号价计算">T+1</th><th>T+3</th><th>T+5</th><th>超额T+1</th><th>5日最高</th><th>止损</th></tr>`;
+let ROWS = [], SUB = localStorage.getItem("aidp_dash_sub") || "both", SSRC = localStorage.getItem("aidp_dash_ssrc") || "all",
+    MINN = +(localStorage.getItem("aidp_dash_minn") || 2), HIT = localStorage.getItem("aidp_dash_hit") === "1", STK = null, STK_KEY = "";
+const HEAD_STREAK = `<tr><th class="l">股票</th><th>连续</th><th class="l">每天的来源 · 方法 · 等级（旧 → 新）</th><th class="l">首次入选</th><th>首次价</th>
+  <th>现价</th><th>至今涨跌</th><th>至今涨跌幅</th><th>今日涨跌</th></tr>`;
+function subBar() {
+  const mx = STK ? Math.max(1, ...STK.items.map(x => x.streak)) : 5;
+  const ns = []; for (let i = 1; i <= Math.max(mx, 3); i++) ns.push(i);
+  const cnt = n => STK ? STK.items.filter(x => x.streak >= n).length : "";
+  $("#day-methods").outerHTML = `<div class="subbar" id="day-methods">
+    <div class="seg2" id="sub-seg"><button data-v="both" class="${SUB === "both" ? "on" : ""}">两边都选中</button><button data-v="streak" class="${SUB === "streak" ? "on" : ""}">连续选中</button></div>
+    ${SUB === "streak" ? `<span class="dim">来源</span><div class="seg2" id="ssrc-seg">${[["all", "全部"], ["screener", "主力选股"], ["monitor", "AI 盯盘"]].map(([v, t]) =>
+      `<button data-v="${v}" class="${SSRC === v ? "on" : ""}">${t}</button>`).join("")}</div>
+    <span class="dim">连续 ≥</span>${ns.map(n => `<button class="nbtn ${MINN === n ? "on" : ""}" data-n="${n}">${n}天 <span style="opacity:.7;font-weight:400">${cnt(n)}</span></button>`).join("")}
+    <label class="dim" title="盯盘只算命中（A/B），选股只算已验证"><input type="checkbox" id="hit-ck" ${HIT ? "checked" : ""}> 只算命中/已验证</label>
+    <span class="dim" style="font-size:10.5px">按库里有记录的交易日计算</span>` : `<span class="dim" style="font-size:11px">同一天主力选股和 AI 盯盘都选中的股票；T+N 按主力选股信号价</span>`}</div>`;
+}
+async function renderStreak() {
+  const key = DATE + "|" + SSRC + "|" + HIT;
+  $("#picks-head").innerHTML = HEAD_STREAK;
+  if (STK_KEY !== key) {
+    $("#picks").innerHTML = ""; $("#picks-empty").hidden = false; $("#picks-empty").textContent = "统计中…";
+    try { STK = await api(`/api/db/streaks?date=${DATE}&source=${SSRC}&hit=${HIT ? 1 : 0}`); STK_KEY = key; }
+    catch (e) { $("#picks-empty").textContent = e.message; return; }
+    if (SRC !== "both" || SUB !== "streak" || key !== DATE + "|" + SSRC + "|" + HIT) return;
+  }
+  subBar();
+  const xs = STK.items.filter(x => x.streak >= MINN);
+  $("#picks-empty").hidden = xs.length > 0;
+  $("#picks-empty").textContent = `截至 ${DATE} 没有连续 ${MINN} 天以上被选中的股票`;
+  ROWS = xs.map(x => ({code: x.code, market: x.market, name: x.name, date: x.first_date, price: x.first_price, time: x.first_time,
+    label: `连续 ${x.streak} 天 · 首次 ${x.first_date.slice(5)} ${x.first_source === "monitor" ? "盯盘" : "选股"}`}));
+  const gc = g => ({A: "var(--good)", B: "var(--warn)", C: "var(--bad)"}[g] || "var(--ink2)");
+  $("#picks").innerHTML = xs.map((x, i) => `<tr data-i="${i}" title="双击打开个股详情（入选价 = 首次入选价）">
+    <td class="l nm"><b style="font-family:var(--f-body)">${esc(x.name)}</b> <span style="color:var(--ink2);font-size:10px">${esc(x.code)}</span></td>
+    <td><b style="font-size:14px;color:${x.streak >= 3 ? "var(--gold)" : "var(--ink)"}">${x.streak}</b><span class="dim" style="font-size:10px"> 天</span></td>
+    <td class="l" style="white-space:normal;min-width:240px;max-width:360px">${x.days.map(d => `<span class="sday"><i>${d.date.slice(5)}</i>${d.picks.map(p => p.source === "monitor"
+      ? `<b style="color:${p.validated ? "var(--good)" : "var(--faint)"}">盯${esc(p.method)}</b> <span style="color:${p.validated ? gc(p.grade) : "var(--faint)"}">${esc(p.grade || "")}${Math.round(p.score)}</span>`
+      : `<b style="color:${COLORS[p.method] || "var(--accent)"}">选${esc(p.method)}</b> <span style="color:${p.validated ? "var(--good)" : "var(--ink2)"}">${p.validated ? "✓" : ""}${Math.round(p.score)}</span>`).join(" · ")}</span>`).join("")}</td>
+    <td class="l num" style="font-size:11px">${x.first_date.slice(5)} ${esc(x.first_time)} <span class="dim">${x.first_source === "monitor" ? "盯" : "选"}</span></td>
+    <td>${x.first_price == null ? "—" : x.first_price.toFixed(2)}</td><td>${x.now == null ? "—" : x.now.toFixed(2)}</td>
+    <td class="${cls(x.since_amt)}">${x.since_amt == null ? "—" : (x.since_amt > 0 ? "+" : "") + x.since_amt.toFixed(2)}</td>
+    <td class="${cls(x.since)}" style="font-weight:700">${sgn(x.since)}</td><td class="${cls(x.chg_today)}">${sgn(x.chg_today)}</td></tr>`).join("");
+}
+function openCard(i) {
+  const p = ROWS[i]; if (!p) return;
+  StockCard.open({code: p.code, market: p.market, name: p.name, date: p.date, price: p.price, time: p.time, method: p.label});
+}
+function renderBoth() {
+  subBar();
+  if (SUB === "streak") return renderStreak();
+  const bs = DAY.both || [];
+  $("#picks-head").innerHTML = HEAD_BOTH;
+  $("#picks-empty").hidden = bs.length > 0;
+  $("#picks-empty").textContent = "这一天没有主力选股和 AI 盯盘同时选中的股票";
+  ROWS = bs.map(b => { const m0 = b.monitor[0]; return {code: b.code, market: b.market, name: b.name, date: b.date, price: m0.price, time: m0.time,
+    label: "交集 · 选 " + b.screener.map(x => x.method).join("/") + " · 盯 " + b.monitor.map(x => x.method).join("/")}; });
+  $("#picks").innerHTML = bs.map((b, i) => {
+    const ex = b.r1 != null && b.b1 != null ? b.r1 - b.b1 : null;
+    const gc = g => ({A: "var(--good)", B: "var(--warn)", C: "var(--bad)"}[g] || "var(--ink2)");
+    const S = b.screener, M = b.monitor;
+    return `<tr data-i="${i}" class="${b.validated ? "val" : ""}" title="双击打开个股详情">
+      <td class="l">${FAV.btn({source: "screener", market: b.market, date: b.date, code: b.code, name: b.name, method: S[0].method, price: S[0].price})}</td>
+      <td class="l nm"><b style="font-family:var(--f-body)">${esc(b.name)}</b> <span style="color:var(--ink2);font-size:10px">${esc(b.code)}</span></td>
+      <td class="l">${S.map(x => `<span class="bsub"><b style="font-family:var(--f-body);color:${COLORS[x.method] || "var(--accent)"}">${esc(x.method)}</b></span>`).join("")}</td>
+      <td class="l">${S.map(x => `<span class="bsub"><b style="color:${x.validated ? "var(--good)" : "var(--ink2)"}">${x.validated ? "✓ " : ""}${Math.round(x.score)}</b></span>`).join("")}</td>
+      <td>${S.map(x => `<span class="bsub">${x.price == null ? "—" : x.price.toFixed(2)}</span>`).join("")}</td>
+      <td class="l">${M.map(x => `<span class="bsub"><span style="color:var(--ink2);font-size:10px;font-weight:700">${esc(x.time || "")}</span> <b style="font-family:var(--f-body);color:${x.validated ? "var(--good)" : "var(--faint)"}">${esc(x.method)}</b></span>`).join("")}</td>
+      <td class="l">${M.map(x => `<span class="bsub"><b style="color:${x.validated ? gc(x.grade) : "var(--faint)"}">${esc(x.grade || "")} ${Math.round(x.score)}</b></span>`).join("")}</td>
+      <td>${M.map(x => `<span class="bsub">${x.price == null ? "—" : x.price.toFixed(2)}</span>`).join("")}</td>
+      <td class="${cls(b.r0)}">${sgn(b.r0)}</td>
+      <td class="${cls(b.r1)}">${sgn(b.r1)}</td><td class="${cls(b.r3)}">${sgn(b.r3)}</td><td class="${cls(b.r5)}">${sgn(b.r5)}</td>
+      <td class="${cls(ex)}">${sgn(ex)}</td><td class="${cls(b.max5)}">${sgn(b.max5)}</td>
+      <td style="color:${b.stop_hit ? "var(--bad)" : "var(--faint)"}">${b.stop_hit ? "破止损" : (b.stop == null ? "—" : b.stop.toFixed(2))}</td></tr>`;
+  }).join("");
+}
+
 function renderDay() {
   const an = DAY.analyses || [], showStock = SRC === "all" || SRC === "stock";
   $("#day-stock").innerHTML = showStock && an.length ? `<div style="margin-top:10px;font-size:11px;color:var(--ink2)">个股研判记录 · ${an.length} 次</div>
@@ -264,19 +357,26 @@ function renderDay() {
       <td>${a.stop == null ? "—" : a.stop.toFixed(2)}</td><td>${a.rr == null ? "—" : a.rr.toFixed(2)}</td></tr>`).join("")}</tbody></table>` : "";
   document.querySelector(".picks").hidden = SRC === "stock";
   $("#day-stock").style.cssText = SRC === "stock" ? "flex:1;overflow:auto;min-height:0" : "max-height:210px;overflow:auto;flex:none";
-  const ms = DAY.methods.filter(m => SRC === "all" || m.source === SRC);
+  if (SRC !== "both" && $("#day-methods").classList.contains("subbar")) $("#day-methods").outerHTML = `<div class="chips" id="day-methods"></div>`;
+  const ms = SRC === "both" ? [] : DAY.methods.filter(m => SRC === "all" || m.source === SRC);
   $("#day-methods").innerHTML = ms.map(m => `<div class="mchip"><b style="color:${m.source === "screener" ? (COLORS[m.method] || "var(--accent)") : "var(--good)"}">${esc(m.method)}</b>
     <span style="color:var(--ink2);font-size:9.5px">${m.tier}</span><span style="float:right;color:var(--ink2)" class="num">${m.n}只</span><br>
     ${m.r1 == null && m.r0 != null ? `<span class="num ${cls(m.r0)}" style="font-weight:600">当日收 ${sgn(m.r0)}</span> <span style="color:var(--faint)">T+1 待比对</span>`
       : `<span class="num ${cls(m.r1)}" style="font-weight:600">T+1 ${sgn(m.r1)}</span> <span class="dim num">胜率 ${m.win1 == null ? "—" : m.win1.toFixed(0) + "%"}</span> <span class="num ${cls(m.ex1)}">超额 ${sgn(m.ex1)}</span>`}</div>`).join("");
+  if (SRC === "both") return renderBoth();
+
+  $("#picks-head").innerHTML = HEAD_PICKS;
+  $("#picks-empty").textContent = "这一天没有记录";
   const ps = DAY.picks.filter(p => SRC === "all" || p.source === SRC);
+  ROWS = ps.map(p => ({code: p.code, market: p.market, name: p.name, date: p.date, price: p.price, time: p.time,
+    label: (p.source === "monitor" ? "AI 盯盘 · " : "主力选股 · ") + p.method}));
   $("#picks-empty").hidden = ps.length > 0;
-  $("#picks").innerHTML = ps.map(p => {
+  $("#picks").innerHTML = ps.map((p, i) => {
     const mon = p.source === "monitor", ex = p.r1 != null && p.b1 != null ? p.r1 - p.b1 : null;
     const gc = {A: "var(--good)", B: "var(--warn)", C: "var(--bad)"}[p.grade] || "var(--ink2)";
-    return `<tr class="${p.validated ? (mon ? "valm" : "val") : ""}" title="${esc(p.note)}">
+    return `<tr data-i="${i}" class="${p.validated ? (mon ? "valm" : "val") : ""}" title="${esc(p.note ? p.note + "\n" : "")}双击打开个股详情">
       <td class="l">${FAV.btn({source: p.source, market: p.market, date: p.date, code: p.code, name: p.name, method: p.method, price: p.price})}</td>
-      <td class="l"><b style="font-family:var(--f-body)">${esc(p.name)}</b> <span style="color:var(--ink2);font-size:10px">${esc(p.code)}</span></td>
+      <td class="l nm"><b style="font-family:var(--f-body)">${esc(p.name)}</b> <span style="color:var(--ink2);font-size:10px">${esc(p.code)}</span></td>
       <td class="l"><span style="color:var(--ink2);font-size:10px;font-weight:700">${mon ? "盯" + (p.market === "us" ? "·美 " : " ") + p.time : "选"}</span> <b style="font-family:var(--f-body);color:${mon ? "var(--good)" : (COLORS[p.method] || "var(--accent)")}">${esc(p.method)}</b></td>
       <td class="l"><b style="color:${mon ? (p.validated ? gc : "var(--faint)") : (p.validated ? "var(--good)" : "var(--ink2)")}">${mon ? `${p.grade} ${p.score}` : (p.validated ? "✓ 验证" : Math.round(p.score))}</b></td>
       <td>${p.price == null ? "—" : p.price.toFixed(2)}</td><td class="${cls(p.r0)}">${mon ? sgn(p.r0) : "—"}</td>
@@ -286,6 +386,18 @@ function renderDay() {
   }).join("");
 }
 
+$("#picks").ondblclick = e => { const tr = e.target.closest("tr[data-i]"); if (tr && !e.target.closest(".star")) openCard(+tr.dataset.i); };
+$("#picks").onclick = e => { const nm = e.target.closest(".nm"); if (nm) openCard(+nm.closest("tr").dataset.i); };
+document.querySelector(".dp").addEventListener("click", e => {
+  const b = e.target.closest("#sub-seg button, #ssrc-seg button, .nbtn");
+  if (!b) return;
+  if (b.closest("#sub-seg")) { SUB = b.dataset.v; localStorage.setItem("aidp_dash_sub", SUB); }
+  else if (b.closest("#ssrc-seg")) { SSRC = b.dataset.v; localStorage.setItem("aidp_dash_ssrc", SSRC); }
+  else { MINN = +b.dataset.n; localStorage.setItem("aidp_dash_minn", MINN); }
+  renderBoth();
+});
+document.querySelector(".dp").addEventListener("change", e => {
+  if (e.target.id === "hit-ck") { HIT = e.target.checked; localStorage.setItem("aidp_dash_hit", HIT ? "1" : "0"); renderBoth(); } });
 $("#dates").onclick = e => { const d = e.target.closest(".d"); if (d) { DATE = d.dataset.d; loadDay(); } };
 $("#favs").onclick = e => { const d = e.target.closest(".fav"); if (d && !e.target.closest(".star")) { DATE = d.dataset.d; loadDay(); } };
 $("#seg").onclick = e => { const b = e.target.closest("button"); if (!b) return; SRC = b.dataset.s;

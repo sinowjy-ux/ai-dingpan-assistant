@@ -66,6 +66,13 @@ enum SelfCheck {
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             if let d = arg("--date") { j.select(d); try? await Task.sleep(nanoseconds: 1_500_000_000) }
             if let st = arg("--scroll").flatMap(Int.init) { j.scrollTo = st; try? await Task.sleep(nanoseconds: 1_000_000_000) }
+            if let src = arg("--src") { j.sourceFilter = src; try? await Task.sleep(nanoseconds: 800_000_000) }
+            if let sub = arg("--sub") { j.bothSub = sub; if let mn = arg("--minn").flatMap(Int.init) { j.streakMin = mn }
+                try? await Task.sleep(nanoseconds: 5_000_000_000) }
+            if let ci = arg("--card").flatMap(Int.init) {      // 统计页：打开第 ci 行的个股弹窗（交集页取交集行）
+                if let it = cardItem(j, ci) { j.card = it }
+                try? await Task.sleep(nanoseconds: 6_000_000_000)
+            }
         } else if a.contains("--screener") {
             s.page = .screener
             try? await Task.sleep(nanoseconds: 3_000_000_000)
@@ -85,12 +92,41 @@ enum SelfCheck {
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(4) }
         view.cacheDisplay(in: view.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
+        if let sh = win.attachedSheet, let sv = sh.contentView, let r2 = sv.bitmapImageRepForCachingDisplay(in: sv.bounds) {
+            sv.cacheDisplay(in: sv.bounds, to: r2)
+            try? r2.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out.replacingOccurrences(of: ".png", with: "_sheet.png")))
+        }
         print("SELFCHECK ok mode=\(s.mode.rawValue) clock=\(fmtT(s.clockT)) shown=\(s.shown.count) passed=\(s.passed.count) logs=\(s.logs.count) scanned=\(s.scanned) live=\(s.live?.status ?? "-")")
         Backend.shared.stop()
         exit(0)
     }
 }
 
+
+/// 统计页当前列表里第 ci 行对应的个股窗口条目（明细 / 交集 / 连续选中）
+@MainActor
+func cardItem(_ j: JournalModel, _ ci: Int) -> CardItem? {
+    let sx = j.streaks["items"].arr.filter { $0["streak"].int >= j.streakMin }
+    if j.sourceFilter == "both", j.bothSub == "streak" {
+        guard ci < sx.count else { return nil }
+        let x = sx[ci]
+        return CardItem(code: x["code"].str, market: x["market"].str, name: x["name"].str, date: x["first_date"].str,
+                        price: x["first_price"].num, time: x["first_time"].str, label: "连续 \(x["streak"].int) 天")
+    } else if j.sourceFilter == "both" {
+        guard ci < j.day["both"].arr.count else { return nil }
+        let b = j.day["both"][ci], m0 = b["monitor"][0]
+        return CardItem(code: b["code"].str, market: b["market"].str, name: b["name"].str, date: b["date"].str,
+                        price: m0["price"].num, time: m0["time"].str, label: "交集")
+    }
+    let ps = j.day["picks"].arr.filter { j.sourceFilter == "all" || $0["source"].str == j.sourceFilter }
+    guard ci < ps.count else { return nil }
+    let p = ps[ci]
+    return CardItem(code: p["code"].str, market: p["market"].str, name: p["name"].str, date: p["date"].str,
+                    price: p["price"].num, time: p["time"].str, label: p["method"].str)
+}
+
+/// 录屏时正在截取的画面（主窗口，或打开个股窗口时切到个股窗口）
+final class RecTarget { var view: NSView; init(_ v: NSView) { view = v } }
 
 /// 录制演示：AIDingPan --record 输出目录 --plan plan.json
 /// 按 plan 自动操作界面，同时按 fps 截取窗口画面（jpg）并记录每帧时间，供 release/video 合成视频。
@@ -113,6 +149,7 @@ enum Recorder {
         win.setContentSize(NSSize(width: 1600, height: 1000))
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         let t0 = Date()
+        let target = RecTarget(view)
         var times: [Double] = [], marks: [[String: Any]] = []
         var recording = true
         let q = DispatchQueue(label: "rec", qos: .userInitiated, attributes: .concurrent)
@@ -121,6 +158,7 @@ enum Recorder {
             var n = 0
             while recording {
                 let t = Date()
+                let view = target.view
                 // 按 1 倍分辨率截图（Retina 2 倍图渲染量是 4 倍，内容多的页面会卡到每秒 1–2 帧）
                 if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width), pixelsHigh: Int(view.bounds.height),
                                               bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -155,6 +193,26 @@ enum Recorder {
             case "selecthit":
                 if let sig = s.passed.last { s.selectedID = sig.id; await s.loadSeries(for: sig) }
             case "watch": m.showWatch = step["on"] as? Bool ?? true
+            case "strong": m.showStrong = step["on"] as? Bool ?? true
+            // beta.2 新功能演示
+            case "src": j.sourceFilter = v                                   // all / screener / monitor / both
+            case "sub": j.bothSub = v; if let n = step["n"] as? Int { j.streakMin = n }
+            case "card":                                                     // 打开当前列表第 n 行的个股窗口，并改为录它
+                if let it = cardItem(j, step["n"] as? Int ?? 0) {
+                    CardWindow.show(it)
+                    if let w = CardWindow.win, let cv = w.contentView {
+                        w.setContentSize(NSSize(width: 1600, height: 1000)); w.setFrameOrigin(win.frame.origin)
+                        w.orderFrontRegardless(); target.view = cv
+                    }
+                }
+            case "period": UserDefaults.standard.set(v, forKey: "sc_period")  // min / 5d / 10d / day / week / month / year
+            case "cardzoom": NotificationCenter.default.post(name: .init("AIDP.cardZoom"), object: step["f"] as? Double ?? 0.7)
+            case "closecard": CardWindow.close(); target.view = view
+            case "fsig": s.fSig = Set(v.split(separator: ",").map(String.init))
+            case "fband": s.fBand = Set(v.split(separator: ",").map(String.init))
+            case "fgrade": s.fGrade = Set(v.split(separator: ",").map(String.init))
+            case "fclear": s.clearFilters()
+            case "stock": s.stockCode = v; s.page = .stock
             default: break
             }
         }

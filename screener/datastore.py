@@ -126,9 +126,25 @@ def sync(mode="update", workers=None, codes=None):
             time.sleep(0.3)
     json.dump(uni, open(UNIVERSE, "w", encoding="utf-8"), ensure_ascii=False)
     print("完成 ok=%d fail=%d 用时 %.0fs" % (ok, len(fail), time.time() - t0), flush=True)
+    gone = [c for c, e in fail if "404" in e]
+    if gone:   # 数据源返回 404 = 已退市/合并的老代码，记下来以后跳过，不再每次重下
+        dead = load_dead() | set(gone)
+        json.dump(sorted(dead), open(DEAD, "w", encoding="utf-8"))
+        print("已记录 %d 只退市/无数据的代码，之后扫描自动跳过" % len(gone), flush=True)
     if fail:
         print("失败样例:", fail[:10], flush=True)
     return ok, fail
+
+
+DEAD = os.path.join(HERE, "cache", "dead_codes.json")
+
+
+def load_dead():
+    """已确认退市/无数据的代码（下载 404）。"""
+    try:
+        return set(json.load(open(DEAD, encoding="utf-8")))
+    except (OSError, ValueError):
+        return set()
 
 
 QUOTES = os.path.join(HERE, "cache", "quotes.json")

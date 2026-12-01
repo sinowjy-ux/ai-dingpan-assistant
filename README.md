@@ -4,9 +4,11 @@
 
 **免费 · 开源 · Mac / Windows 都能用 · 数据只存在你自己的电脑上**
 
-> 当前版本：**v1.0.0-beta.1（公测版）**　　反馈问题时请注明版本号
+> 当前版本：**v1.0.0-beta.2（公测第 2 版，2026-12-01）**　　反馈问题时请注明版本号
 >
 > ⚠️ 本项目是个人学习与研究工具，所有信号都是规则的机械输出，**不构成任何投资建议**，不推荐任何具体股票。股市有风险。
+
+**第 2 版根据大家的意见更新了：** 统计页双击股票打开个股窗口（多周期 K 线、筹码峰、入选以来涨跌）· “交集 · 连续选中” · AI 盯盘信号筛选 · 个股研判新行情卡与个股资金 · 多条件强势股 · 手机扫码查看（Mac / Windows）· iPad / iPhone 原生 App。详见 [更新日志](docs/更新日志.md)。
 
 ---
 
@@ -28,7 +30,9 @@
 | **每日复盘** | 外围市场（隔夜美股、亚太、商品汇率）→ 外围对 A 股哪些板块产生了影响（自动验证）→ 成交额、涨跌家数、涨停与连板 → 主力资金流向 → 板块涨跌原因与相关快讯 → 昨日选股比对 → 汇总与明日要点 |
 | **AI 盯盘** | 6 套日内策略逐分钟扫描 A 股或美股（前 1500 / 前 3000 / 全市场），每条信号带触发理由、止损和纪律分；可回放近 5 个交易日，也可交易时段实时盯盘并弹出提醒 |
 | **主力选股** | 8 种 K 线与筹码形态扫描全部 A 股，每种方法都有近两年的全市场回测结论；“假跌破观察”名单 |
-| **个股研判** | 输入代码，看趋势、买卖区间、止损、仓位测算、同业对比和风险；每次研判自动记录，可收藏 |
+| **个股研判** | 输入代码，看趋势、买卖区间、止损、仓位测算、同业对比和风险；顶部行情卡含多周期 K 线、筹码峰、五档，下面是个股资金和大盘资金；每次研判自动记录，可收藏 |
+| **个股窗口** | 统计页双击任意股票：入选以来涨跌、分时 / 5日 / 10日 / 日 / 周 / 月 / 年 K 线（缩放、平移）、筹码峰、行情与五档、近 7 个交易日涨跌 |
+| **手机 / iPad** | 电脑上打开“手机访问”，同一 Wi-Fi 下手机扫码只读查看；iPad / iPhone 原生 App 通过 iCloud 云盘离家查看（见 [docs/iPad版安装方法.md](docs/iPad版安装方法.md)） |
 
 程序开着时会自动：9:00 生成盘前复盘、15:35 生成收盘复盘、收盘后比对之前的选股、实时盯盘时保存信号。
 
@@ -38,12 +42,12 @@
 
 | 文件 | 适用 |
 |---|---|
-| `AIDingPan_v1.0.0-beta.1_mac.dmg` | **Mac 版**安装包：macOS 14 及以上，Apple 芯片和 Intel 都支持 |
+| `AIDingPan_v1.0.0-beta.2_mac.dmg` | **Mac 版**安装包：macOS 14 及以上，Apple 芯片和 Intel 都支持 |
 | `AIDingPan_ReadMeFirst_mac.txt` | Mac 首次打开必读 |
-| `AIDingPan_v1.0.0-beta.1_Windows.zip` | **Windows 版**安装包：Windows 10 / 11（64 位，含 ARM 版） |
+| `AIDingPan_v1.0.0-beta.2_Windows.zip` | **Windows 版**安装包：Windows 10 / 11（64 位，含 ARM 版） |
 | `AIDingPan_ReadMeFirst_Windows.txt` | Windows 首次打开必读 |
-| `AIDingPan_v1.0.0-beta.1_Manual.html` | 说明书（Mac / Windows 通用，用浏览器打开） |
-| `AIDingPan_v1.0.0-beta.1_Demo.mp4` | 本版本演示视频 |
+| `AIDingPan_v1.0.0-beta.2_Manual.html` | 说明书（Mac / Windows 通用，用浏览器打开） |
+| `AIDingPan_v1.0.0-beta.2_Demo.mp4` | 本版本演示视频 |
 | `SHA256SUMS.txt` | 安装包校验值 |
 
 **国内备用下载（百度网盘）：** 按自己的电脑选一个即可，每个文件夹里都有安装包、说明书和首次打开必读。
@@ -58,16 +62,16 @@
 
 ```text
 AI盯盘助手/
-└── AI盯盘助手_v1.0.0-beta.1/
+└── AI盯盘助手_v1.0.0-beta.2/
     ├── Mac版/
-    │   ├── AI盯盘助手_v1.0.0-beta.1_mac.dmg
+    │   ├── AI盯盘助手_v1.0.0-beta.2_mac.dmg
     │   ├── 说明书.html
     │   └── 首次打开必读-mac.txt
     ├── Windows版/
-    │   ├── AI盯盘助手_v1.0.0-beta.1_Windows.zip
+    │   ├── AI盯盘助手_v1.0.0-beta.2_Windows.zip
     │   ├── 说明书.html
     │   └── 首次打开必读-Windows.txt
-    ├── 演示视频_v1.0.0-beta.1.mp4
+    ├── 演示视频_v1.0.0-beta.2.mp4
     ├── 更新日志.md
     ├── 反馈模板.txt
     └── SHA256SUMS.txt
@@ -76,11 +80,11 @@ AI盯盘助手/
 两个安装包都**自带运行环境，不需要另外安装 Python**。下载后可以核对校验值，确认文件没有被改动：
 
 ```bash
-shasum -a 256 AIDingPan_v1.0.0-beta.1_mac.dmg          # Mac 终端
+shasum -a 256 AIDingPan_v1.0.0-beta.2_mac.dmg          # Mac 终端
 ```
 
 ```powershell
-Get-FileHash AIDingPan_v1.0.0-beta.1_Windows.zip      # Windows PowerShell
+Get-FileHash AIDingPan_v1.0.0-beta.2_Windows.zip      # Windows PowerShell
 ```
 
 ## 安装与首次使用
@@ -147,6 +151,7 @@ cd macapp && zsh build.sh    # 生成 macapp/build/AI盯盘.app，使用上一�
 | `journal/` | 本地数据库、每日复盘、选股比对 |
 | `static/` | 网页界面（Windows 版和浏览器使用） |
 | `macapp/` | Mac App 源码 |
+| `ipadapp/` | iPad / iPhone 原生 App 源码（SwiftUI，`zsh ipadapp/install_ipad.sh` 安装） |
 | `docs/` | 说明书、更新日志、反馈模板、截图 |
 
 ## 数据来源与隐私

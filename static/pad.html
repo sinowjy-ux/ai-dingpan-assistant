@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<!-- iPad 版：同一 Wi-Fi 下由电脑上的 App 提供数据（只读 + 访问码），Safari“添加到主屏幕”后全屏使用。
+     注意：地址里的 ?t=访问码 不能去掉——主屏幕 App 和 Safari 的 cookie 不共用，靠它登录。 -->
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AI盯盘">
+<meta name="theme-color" content="#090D12">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>AI 盯盘助手 · iPad 版</title>
+<script>(function(){ const t = localStorage.getItem("aidp_theme") || "dark"; if (t !== "system") document.documentElement.setAttribute("data-theme", t);
+  else if (!matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.setAttribute("data-theme", "light"); })();</script>
+<script src="/vendor/echarts.min.js"></script>
+<style>
+:root{--bg:#090D12;--panel:#0F151C;--panel2:#141B24;--ink:#E6EDF3;--ink2:#7A8796;--line:#1E2834;--soft:#141B24;--accent:#5B8DEF;
+  --up:#F0605A;--down:#3CC48A;--good:#3CC48A;--bad:#F0605A;--warn:#E8B931;--gold:#E8B931;--f-num:ui-monospace,"SF Mono",Menlo,monospace;color-scheme:dark}
+:root[data-theme="light"]{--bg:#F3F5F8;--panel:#FFFFFF;--panel2:#F1F4F8;--ink:#122033;--ink2:#5A6A80;--line:#DDE3EA;--soft:#F1F4F8;--accent:#2563EB;
+  --up:#D23F31;--down:#16875A;--good:#16875A;--bad:#D23F31;--gold:#B8860B;color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"PingFang SC",system-ui,sans-serif;display:flex;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);overflow:hidden}
+/* 左侧导航 */
+aside{width:200px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 10px calc(env(safe-area-inset-bottom) + 10px)}
+aside h1{font-size:17px;margin:4px 8px 2px}aside .v{font-size:11px;color:var(--ink2);margin:0 8px 14px}
+aside button.nv{display:flex;align-items:center;gap:10px;width:100%;font:inherit;font-size:15px;color:var(--ink2);background:none;border:0;border-radius:10px;
+  padding:0 12px;height:46px;text-align:left}
+aside button.nv b{font-size:19px;font-weight:400;width:24px;text-align:center}
+aside button.nv.on{background:var(--panel2);color:var(--ink);font-weight:600}
+aside .grow{flex:1}
+aside select{font:inherit;font-size:13px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 4px}
+aside .dt{font-size:11px;color:var(--ink2);margin:4px 8px;line-height:1.6}
+main{flex:1;min-width:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:16px 18px calc(env(safe-area-inset-bottom) + 24px)}
+aside button.nv span.s{display:none}
+/* 竖屏：导航收窄成图标 */
+@media (max-width:1000px){ aside{width:72px;padding:12px 6px} aside h1,aside .v,aside .dt,aside select,aside button.nv span{display:none}
+  aside button.nv{justify-content:center;padding:0;flex-direction:column;height:56px;gap:0;font-size:10.5px} aside button.nv span.s{display:block} }
+.pg{display:none}.pg.on{display:block}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.top h2{font-size:20px;margin:0}.top .sp{flex:1}
+.note{font-size:12.5px;color:var(--ink2)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.btn{font:inherit;font-size:14px;height:38px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.gold{border-color:var(--gold);color:var(--gold);font-weight:600}
+select.f{font:inherit;font-size:14px;height:38px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 8px}
+label.ck{display:flex;align-items:center;gap:6px;font-size:14px;height:38px}
+label.ck input{width:20px;height:20px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.chip{font:inherit;font-size:13.5px;height:34px;padding:0 12px;border-radius:17px;border:1px solid var(--line);background:none;color:var(--ink2)}
+.chip b{font-family:var(--f-num);font-weight:500;margin-left:4px}
+.chip.on{color:var(--ink)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.search{display:flex;gap:8px;margin-bottom:14px}
+.search input{flex:1;font:inherit;font-size:16px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 12px;min-width:0}
+.search select{font:inherit;font-size:16px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 8px}
+.search button{font:inherit;font-size:16px;height:44px;border-radius:10px;border:0;background:var(--accent);color:#fff;font-weight:600;padding:0 20px}
+/* 选股：左列表右详情 */
+.split{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}
+@media (max-width:1366px){ .wide{display:none} }
+@media (max-width:1000px){ .split{grid-template-columns:1fr} }
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;color:var(--ink2);font-weight:500;text-align:right;padding:6px 6px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;background:var(--panel)}
+td{padding:9px 6px;border-bottom:1px solid var(--line);text-align:right;font-family:var(--f-num);font-size:14px;white-space:nowrap}
+th.l,td.l{text-align:left}
+td.l{font-family:inherit}
+tr.r{cursor:pointer}tr.r.sel td{background:var(--panel2)}
+.nm b{font-size:15px}.nm small{color:var(--ink2);font-size:11px;margin-left:4px;font-family:var(--f-num)}
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.bdg{font-size:10.5px;font-weight:700;padding:0 5px;border-radius:4px;border:1px solid;line-height:17px;font-family:inherit}
+.up{color:var(--up)}.dn{color:var(--down)}.dim{color:var(--ink2)}
+.det{position:sticky;top:0;max-height:calc(100vh - 40px - env(safe-area-inset-top));overflow:auto;-webkit-overflow-scrolling:touch}
+.det h3{font-size:21px;margin:0}.det .blk{margin-top:12px}.det .blk h4{font-size:13px;margin:0 0 4px}
+.det .blk div{font-size:13.5px;line-height:1.6}
+.nums{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.nums div{background:var(--panel2);border-radius:8px;padding:6px 8px}.nums .k{font-size:11px;color:var(--ink2)}.nums .v{font-family:var(--f-num);font-size:15px}
+/* 竖屏时详情改为从右侧滑出 */
+@media (max-width:1000px){ .det{position:fixed;top:0;right:0;bottom:0;width:min(440px,92vw);max-height:none;z-index:20;border-radius:0;margin:0;overflow:auto;
+  padding-top:calc(env(safe-area-inset-top) + 14px);transform:translateX(105%);transition:transform .2s;box-shadow:-8px 0 30px rgba(0,0,0,.35)}
+  .det.open{transform:none} }
+.close{display:none}
+@media (max-width:1000px){ .close{display:inline-block} }
+.mask{display:none}
+@media (max-width:1000px){ .mask.open{display:block;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:19} }
+.warn{border-left:3px solid var(--warn);padding:8px 12px;background:var(--panel2);border-radius:8px;font-size:13.5px;margin-bottom:12px}
+.rv p{margin:0 0 8px;font-size:15px;line-height:1.7}.rv h3{font-size:15px;margin:14px 0 4px;color:var(--accent)}
+.idx{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+.idx div{background:var(--panel2);border-radius:10px;padding:10px}.idx b{display:block;font-size:12px;color:var(--ink2);font-weight:400}
+.idx span{font-family:var(--f-num);font-size:17px}
+.favs{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.fav{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;align-items:center;gap:10px;cursor:pointer}
+.fav .nm{flex:1;min-width:0}.fav .nm b{display:block}.fav .nm small{margin:0}
+.fav .r{text-align:right;font-family:var(--f-num)}
+.foot{font-size:11px;color:var(--ink2);text-align:center;margin-top:18px}
+.scroll{overflow:auto;-webkit-overflow-scrolling:touch}
+</style>
+<script src="/live.js"></script>
+</head>
+<body>
+<aside>
+  <h1>AI 盯盘助手</h1><div class="v">iPad 版 · <span id="ver"></span></div>
+  <button class="nv on" data-p="pick"><b>🔍</b><span>主力选股</span><span class="s">选股</span></button>
+  <button class="nv" data-p="strong"><b>★</b><span>多条件强势股</span><span class="s">强势股</span></button>
+  <button class="nv" data-p="live"><b>📈</b><span>行情</span><span class="s">行情</span></button>
+  <button class="nv" data-p="review"><b>📰</b><span>每日复盘</span><span class="s">复盘</span></button>
+  <button class="nv" data-p="fav"><b>☆</b><span>收藏</span><span class="s">收藏</span></button>
+  <div class="grow"></div>
+  <div class="dt" id="dt"></div>
+  <select id="theme" aria-label="界面颜色"><option value="dark">深色</option><option value="light">浅色</option><option value="system">跟随系统</option></select>
+</aside>
+
+<main>
+<!-- 主力选股 -->
+<section class="pg on" id="pg-pick">
+  <div class="top"><h2>主力选股</h2><span class="note" id="p-info"></span><span class="sp"></span><button class="btn" id="reload">↻ 刷新</button></div>
+  <div id="p-regime"></div>
+  <div class="chips" id="chips"></div>
+  <div class="filters">
+    <select class="f" id="f-days"><option value="0">仅最新交易日</option><option value="2">近 3 个交易日</option></select>
+    <select class="f" id="f-fund"><option value="all">业绩不限</option><option value="nobad">剔除业绩差</option><option value="good">业绩良及以上</option><option value="best">只看业绩优</option></select>
+    <select class="f" id="f-trend"><option value="all">趋势不限</option><option value="up">只看上升通道</option></select>
+    <select class="f" id="f-flow"><option value="all">资金不限</option><option value="in">主力净流入</option><option value="strong">主力流入强</option></select>
+    <select class="f" id="f-policy"><option value="all">政策不限</option><option value="in">属于政策方向</option><option value="strong">政策且板块走强</option></select>
+    <label class="ck"><input type="checkbox" id="f-stop" checked>剔除已跌破止损</label>
+    <label class="ck"><input type="checkbox" id="f-rel">只看回测验证有效</label>
+  </div>
+  <div class="split">
+    <div class="card scroll" style="padding:4px 8px"><table><thead><tr><th class="l">股票</th><th class="l">方法</th><th>评分</th><th>信号价</th><th>当天</th><th class="wide">至今</th><th class="wide">止损</th></tr></thead>
+      <tbody id="res"></tbody></table></div>
+    <div class="card det" id="det"><div class="note">点一行查看详情</div></div>
+  </div>
+  <div class="mask" id="mask"></div>
+</section>
+
+<!-- 多条件强势股 -->
+<section class="pg" id="pg-strong">
+  <div class="top"><h2>多条件强势股 · <span id="s-n">0</span> 只</h2><span class="sp"></span><button class="btn gold" id="s-all4">四个条件同时满足</button><button class="btn" id="s-clear">清除筛选</button></div>
+  <div class="filters">
+    <select class="f" id="s-fund"><option value="all">业绩不限</option><option value="nobad">剔除业绩差</option><option value="good">业绩良及以上</option><option value="best">只看业绩优</option></select>
+    <select class="f" id="s-flow"><option value="all">资金不限</option><option value="in">主力净流入</option><option value="strong">主力流入强</option></select>
+    <select class="f" id="s-policy"><option value="all">政策不限</option><option value="in">属于政策方向</option><option value="strong">政策且板块走强</option></select>
+    <span class="note" id="s-note"></span>
+  </div>
+  <div class="card scroll" style="padding:4px 8px"><table><thead><tr><th class="l">股票</th><th>现价</th><th>今日</th><th>20日涨幅</th><th>距60日高点</th><th class="l">政策方向</th><th>今日主力(亿)</th><th>5日主力(亿)</th></tr></thead>
+    <tbody id="stb"></tbody></table></div>
+  <div class="note" style="line-height:1.7">全市场处于右侧上升通道的股票，再叠加业绩、主力资金、政策方向筛选。回测（2025–2026，之后 20 个交易日相对全市场等权指数）：上升通道 + 业绩良及以上，大盘在 20 日线上时平均超额约 +1.3%，大盘在 20 日线下时没有超额；2026 年下半年出现过集体回撤（约 −10%）。主力资金暂时无法回测；政策清单无法严格回测，板块走强部分的回测不稳定。四个条件都只用于筛选，不参与评分。点一行查看行情。</div>
+</section>
+
+<!-- 行情 -->
+<section class="pg" id="pg-live">
+  <form class="search" id="sf"><input id="code" autocomplete="off" autocapitalize="characters" placeholder="代码，如 600519 / 0700 / AAPL" aria-label="股票代码">
+    <select id="market" aria-label="市场"><option>A股</option><option>港股</option><option>纳斯达克</option><option>纽交所</option></select><button>查看</button></form>
+  <div class="card" id="live"><div class="note">输入股票代码查看实时行情。</div></div>
+</section>
+
+<section class="pg" id="pg-review"><div class="card rv" id="review"><div class="note">正在载入复盘…</div></div></section>
+
+<section class="pg" id="pg-fav"><div class="top"><h2>收藏</h2><span class="note">收藏在电脑上的 App 里添加或删除，iPad 版只能查看</span></div><div class="favs" id="favs"></div></section>
+
+<div class="foot">个人学习研究工具 · 规则输出不构成投资建议 · 数据来自电脑上的 AI 盯盘助手（只读）</div>
+</main>
+
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = (x, d=2) => x == null || isNaN(x) ? "—" : Number(x).toFixed(d);
+const pc = (x, d=2) => x == null ? "—" : `<span class="${x >= 0 ? 'up' : 'dn'}">${x > 0 ? '+' : ''}${num(x, d)}%</span>`;
+const yi = x => x == null ? "—" : `<span class="${x >= 0 ? 'up' : 'dn'}">${x >= 0 ? "+" : ""}${x.toFixed(2)}</span>`;
+const api = async p => { const r = await fetch(p, {cache: "no-store"}); const d = await r.json(); if (!r.ok) throw new Error(d.error || r.statusText); return d; };
+const COLORS = {"筹码峰突破": "#5B8DEF", "箱体突破": "#3CC48A", "假跌破回升": "#F08A3C", "底部三K反转": "#E8B931", "涨停换筹": "#A178F0",
+                "三波下跌反弹": "#4FC3D9", "二次涨停": "#E8607A", "看涨吞没": "#9AA5B1"};
+const FCOL = {"优": "var(--good)", "良": "#5B8DEF", "中": "var(--ink2)", "差": "var(--bad)"};
+const LCOL = {"流入强": "var(--good)", "流入": "#5B8DEF", "流出": "var(--bad)"};
+const PCOL = {"政策·走强": "#E0559B", "政策": "#B07CD8"};
+const bdg = (t, c) => `<span class="bdg" style="border-color:${c};color:${c}">${esc(t)}</span>`;
+const tags = s => [s.fund && bdg("业绩" + s.fund.grade, FCOL[s.fund.grade]), s.trend && s.trend.ok && bdg("通道", "var(--gold)"),
+  s.flow && bdg(s.flow.grade, LCOL[s.flow.grade]), s.policy && bdg(s.policy.grade === "政策·走强" ? "政策·走强" : "政策", PCOL[s.policy.grade])].filter(Boolean).join("");
+let data = null, sel = new Set(Object.keys(COLORS)), selId = null;
+const sid = s => s.code + s.method + s.date;
+const ST = "aidp_pad";
+
+/* ---------- 导航 ---------- */
+function tab(p){
+  $$(".pg").forEach(x => x.classList.toggle("on", x.id === "pg-" + p));
+  $$("aside button.nv").forEach(b => b.classList.toggle("on", b.dataset.p === p));
+  $("main").scrollTop = 0;
+  if (p === "live" && window.LivePanel) setTimeout(() => LivePanel.resize(), 50);
+  if (p === "review") loadReview(); if (p === "fav") loadFavs();
+  if ((p === "pick" || p === "strong") && !data) loadData();
+  save();
+}
+$$("aside button.nv").forEach(b => b.onclick = () => tab(b.dataset.p));
+
+/* ---------- 选股 ---------- */
+const gF = s => (s.fund || {}).grade;
+function fundOK(v, s){ const g = gF(s);
+  return v === "all" || (v === "nobad" && g !== "差" && !(s.fund == null && s.pe != null && s.pe < 0)) || (v === "good" && (g === "优" || g === "良")) || (v === "best" && g === "优"); }
+function flowOK(v, s){ const g = (s.flow || {}).grade; return v === "all" || (v === "in" && (g === "流入" || g === "流入强")) || (v === "strong" && g === "流入强"); }
+function policyOK(v, s){ const g = (s.policy || {}).grade; return v === "all" || (v === "in" && !!g) || (v === "strong" && g === "政策·走强"); }
+function rows(){
+  if (!data) return [];
+  const days = +$("#f-days").value;
+  return data.signals.filter(s => sel.has(s.method) && s.days_ago <= days && fundOK($("#f-fund").value, s) && flowOK($("#f-flow").value, s)
+    && policyOK($("#f-policy").value, s) && ($("#f-trend").value === "all" || (s.trend && s.trend.ok))
+    && !($("#f-stop").checked && s.below_stop) && !($("#f-rel").checked && !s.validated));
+}
+function renderChips(){
+  const days = data ? +$("#f-days").value : 0, c = {};
+  (data ? data.signals : []).forEach(s => { if (s.days_ago <= days) c[s.method] = (c[s.method] || 0) + 1; });
+  $("#chips").innerHTML = Object.keys(COLORS).map(k => { const on = sel.has(k), col = COLORS[k];
+    return `<button class="chip ${on ? "on" : ""}" data-m="${esc(k)}" style="border-color:${on ? col : "var(--line)"};background:${on ? col + "33" : "transparent"}">${esc(k)}<b>${c[k] || 0}</b></button>`; }).join("");
+  $$("#chips .chip").forEach(b => b.onclick = () => { const m = b.dataset.m; sel.has(m) ? sel.delete(m) : sel.add(m); renderChips(); renderRes(); save(); });
+}
+function renderRes(){
+  const rs = rows();
+  if (!rs.find(s => sid(s) === selId)) selId = null;
+  $("#res").innerHTML = rs.length ? rs.map(s => { const c = COLORS[s.method] || "#5B8DEF";
+    return `<tr class="r ${sid(s) === selId ? "sel" : ""}" data-id="${esc(sid(s))}">
+      <td class="l nm"><b>${esc(s.name)}</b><small>${esc(s.code)} · ${s.date.slice(5)}</small><div class="tags">${tags(s)}</div></td>
+      <td class="l"><b style="color:${c}">${esc(s.method)}</b>${s.validated ? ' <b style="color:var(--good)">✓</b>' : ""}</td>
+      <td><b style="color:${s.score >= 80 ? "var(--gold)" : "var(--ink)"}">${Math.round(s.score)}</b></td><td>${num(s.close)}</td><td>${pc(s.pct)}</td>
+      <td class="wide">${s.days_ago ? pc(s.chg_since, 1) : "—"}</td><td class="wide" style="color:${s.below_stop ? "var(--bad)" : "var(--ink2)"}">${num(s.stop)}</td></tr>`; }).join("")
+    : `<tr><td colspan="7" class="l note" style="padding:20px">${data ? "当前筛选下没有信号" : "还没有扫描结果"}</td></tr>`;
+  $$("#res tr.r").forEach(tr => tr.onclick = () => { selId = tr.dataset.id; renderRes(); openDet(true); });
+  renderDetail();
+}
+function openDet(v){ $("#det").classList.toggle("open", v); $("#mask").classList.toggle("open", v); }
+$("#mask").onclick = () => openDet(false);
+function renderDetail(){
+  const s = rows().find(x => sid(x) === selId), el = $("#det");
+  if (!s) { el.innerHTML = `<div class="note">点一行查看详情</div>`; return; }
+  const c = COLORS[s.method] || "#5B8DEF";
+  const blk = (t, lines, col) => `<div class="blk"><h4 style="color:${col || "var(--ink)"}">${esc(t)}</h4>${(lines || []).map(x => `<div>· ${esc(x)}</div>`).join("")}</div>`;
+  el.innerHTML = `<div style="display:flex;align-items:center;gap:8px"><h3>${esc(s.name)}</h3><span class="dim" style="font-family:var(--f-num)">${esc(s.code)}</span>
+      <span class="sp" style="flex:1"></span><b style="font-size:20px;color:${s.score >= 80 ? "var(--gold)" : "var(--ink)"}">${Math.round(s.score)} 分</b>
+      <button class="btn close" onclick="openDet(false)">关闭</button></div>
+    <div style="margin-top:4px"><b style="color:${c}">${esc(s.method)}</b> <span class="dim">· 信号日 ${esc(s.date)}</span></div>
+    <div style="font-size:13px;font-weight:600;margin-top:4px;color:${s.validated ? "var(--good)" : "var(--warn)"}">${esc(s.validation_note || "")}</div>
+    <div class="nums"><div><div class="k">信号价</div><div class="v">${num(s.close)}</div></div><div><div class="k">最新价</div><div class="v">${num(s.last_close)}</div></div>
+      <div><div class="k">止损</div><div class="v">${num(s.stop)}</div></div><div><div class="k">至今</div><div class="v">${s.days_ago ? pc(s.chg_since, 1) : "—"}</div></div></div>
+    ${s.entry_rule ? blk("建仓规则", [s.entry_rule]) : ""}
+    ${blk("形态依据", s.detail)}
+    ${s.targets && s.targets.length ? blk("目标位", [s.targets.map(x => num(x)).join(" / ")], "var(--good)") : ""}
+    ${s.fund ? blk(`业绩：${s.fund.grade}（${s.fund.period}${s.fund.industry ? "，" + s.fund.industry : ""}）`, s.fund.why, FCOL[s.fund.grade]) : blk("业绩", ["暂无财报数据"], "var(--ink2)")}
+    ${s.trend ? blk(s.trend.ok ? "趋势：右侧上升通道（信号日）" : "趋势：不在上升通道（信号日）", s.trend.why, s.trend.ok ? "var(--gold)" : "var(--ink2)") : ""}
+    ${s.flow ? blk("主力资金：" + s.flow.grade + "（最新）", s.flow.why, LCOL[s.flow.grade]) : ""}
+    ${s.policy ? blk(s.policy.grade === "政策·走强" ? "政策方向：属于政策方向，板块走强" : "政策方向：属于政策方向，板块未走强", s.policy.why, PCOL[s.policy.grade]) : blk("政策方向", ["不在政策方向清单的板块里"], "var(--ink2)")}
+    ${s.flags && s.flags.length ? blk("风险提示", s.flags, "var(--warn)") : ""}
+    <div style="margin-top:14px"><button class="btn pri" onclick="show('${esc(s.code)}','A股')">查看行情 ${esc(s.code)} →</button></div>`;
+}
+
+/* ---------- 多条件强势股 ---------- */
+function renderStrong(){
+  const rs = (data && data.strong || []).filter(s => fundOK($("#s-fund").value, s) && flowOK($("#s-flow").value, s) && policyOK($("#s-policy").value, s));
+  $("#s-n").textContent = rs.length;
+  const r = data && data.regime;
+  $("#s-note").innerHTML = r ? (r.above_ma20 ? '<b style="color:var(--good)">大盘在 20 日线上</b>' : '<b style="color:var(--warn)">大盘在 20 日线下，谨慎</b>')
+    + (data.flow_time ? ` · 资金 ${esc(data.flow_time)}` : "") + (data.policy_time ? ` · 政策板块 ${esc(data.policy_time)}` : "") : "";
+  $("#stb").innerHTML = rs.length ? rs.map(s => `<tr class="r" data-c="${esc(s.code)}">
+      <td class="l nm"><b>${esc(s.name)}</b><small>${esc(s.code)}</small><div class="tags">${tags(s)}</div></td>
+      <td>${num(s.close)}</td><td>${pc(s.pct)}</td><td>${pc(s.trend.r20, 1)}</td><td class="dim">${num(s.trend.to_high, 1)}%</td>
+      <td class="l" style="font-size:12px;white-space:normal;max-width:220px">${esc(s.policy ? (s.policy.strong_themes.length ? s.policy.strong_themes : s.policy.themes).slice(0, 3).join("、") : "")}</td>
+      <td>${yi(s.flow && s.flow.today)}</td><td>${yi(s.flow && s.flow.d5)}</td></tr>`).join("")
+    : `<tr><td colspan="8" class="l note" style="padding:20px">当前条件下没有股票</td></tr>`;
+  $$("#stb tr.r").forEach(tr => tr.onclick = () => show(tr.dataset.c, "A股"));
+}
+$("#s-all4").onclick = () => { $("#s-fund").value = "good"; $("#s-flow").value = "in"; $("#s-policy").value = "strong"; renderStrong(); save(); };
+$("#s-clear").onclick = () => { ["#s-fund", "#s-flow", "#s-policy"].forEach(i => $(i).value = "all"); renderStrong(); save(); };
+
+async function loadData(){
+  try{ data = await api("/api/screener"); }catch(e){ data = null; $("#p-info").textContent = "选股结果暂时取不到：" + e.message; }
+  if (data) {
+    $("#p-info").textContent = `${data.data_date} · 全市场 ${data.stocks} 只 · 扫描于 ${String(data.generated || "").slice(5, 16)}`;
+    $("#dt").innerHTML = `数据日期 ${esc(data.data_date)}<br>行情 ${esc(data.quote_time || "—")}`;
+    const r = data.regime;
+    $("#p-regime").innerHTML = r ? `<div class="warn" style="border-color:${r.above_ma20 ? "var(--good)" : "var(--warn)"}">${r.above_ma20
+      ? "大盘（沪深300）在 20 日线上：筹码峰突破、箱体突破、假跌破回升为回测有效组合" : "大盘（沪深300）在 20 日线下：回测显示各方法此时普遍没有超额，谨慎"}</div>` : "";
+  }
+  renderChips(); renderRes(); renderStrong();
+}
+$("#reload").onclick = loadData;
+["#f-days", "#f-fund", "#f-trend", "#f-flow", "#f-policy", "#f-stop", "#f-rel"].forEach(i => $(i).addEventListener("change", () => { renderChips(); renderRes(); save(); }));
+["#s-fund", "#s-flow", "#s-policy"].forEach(i => $(i).addEventListener("change", () => { renderStrong(); save(); }));
+
+/* ---------- 行情 / 复盘 / 收藏 ---------- */
+function show(code, market){
+  if (!code) return;
+  openDet(false);
+  $("#code").value = code; $("#market").value = market || "A股";
+  localStorage.setItem("aidp_m_last", JSON.stringify({code, market}));
+  tab("live"); LivePanel.mount($("#live"), code, market || "A股");
+}
+$("#sf").onsubmit = e => { e.preventDefault(); $("#code").blur(); show($("#code").value.trim().toUpperCase(), $("#market").value); };
+
+async function loadReview(){
+  try{
+    const r = await api("/api/review"), d = r.data || {};
+    const parts = String(r.summary || "").split("\n").filter(Boolean).map(l => {
+      const m = l.match(/^【(.+?)】(.*)$/); return m ? `<h3>${esc(m[1])}</h3><p>${esc(m[2])}</p>` : `<p>${esc(l)}</p>`; }).join("");
+    $("#review").innerHTML = `<div class="top"><h2>每日复盘</h2><span class="note">${esc(r.date)} · ${esc(r.kind)}复盘 · 生成于 ${esc((r.created || "").slice(5, 16))}</span></div>
+      ${(d.indices || []).length ? `<div class="idx">${d.indices.slice(0, 6).map(x => `<div><b>${esc(x.name)}</b><span>${num(x.price)}</span> ${pc(x.chg)}</div>`).join("")}</div>` : ""}
+      ${parts}${(d.outlook || []).length ? `<h3>明日要点</h3>${d.outlook.map(x => `<p>${esc(x)}</p>`).join("")}` : ""}`;
+  }catch(e){ $("#review").innerHTML = `<div class="note">还没有复盘：${esc(e.message)}。复盘由电脑上的 App 在收盘后自动生成。</div>`; }
+}
+
+async function loadFavs(){
+  try{
+    const fs = (await api("/api/db/favorites")).favorites || [];
+    const seen = new Set(), list = fs.filter(f => { const k = f.market + f.code; if (seen.has(k)) return false; seen.add(k); return true; });
+    if (!list.length){ $("#favs").innerHTML = `<div class="note">还没有收藏。</div>`; return; }
+    const mk = f => f.source === "stock" ? f.market : "A股";
+    $("#favs").innerHTML = list.map((f, i) => `<div class="fav" data-i="${i}"><div class="nm"><b>${esc(f.name || f.code)}</b>
+      <small>${esc(f.code)} · ${{stock:"研判", monitor:"盯盘", screener:"选股"}[f.source] || ""} · ${esc(f.date)}</small></div><div class="r" id="fq${i}">…</div></div>`).join("");
+    $$("#favs .fav").forEach(el => el.onclick = () => { const f = list[+el.dataset.i]; show(f.code, mk(f)); });
+    const q = await api("/api/quotes?items=" + encodeURIComponent(list.map(f => f.code + ":" + mk(f)).join(",")));
+    list.forEach((f, i) => { const x = q[f.code + ":" + mk(f)]; $("#fq" + i).innerHTML = x ? `${num(x.price)}<br>${pc(x.chg)}` : "—"; });
+  }catch(e){ $("#favs").innerHTML = `<div class="note">收藏暂时取不到：${esc(e.message)}</div>`; }
+}
+
+/* ---------- 设置保存 ---------- */
+function save(){ try{ localStorage.setItem(ST, JSON.stringify({sel: [...sel], tab: ($$("aside button.nv.on")[0] || {}).dataset?.p,
+  f: Object.fromEntries(["f-days", "f-fund", "f-trend", "f-flow", "f-policy", "s-fund", "s-flow", "s-policy"].map(i => [i, $("#" + i).value])),
+  stop: $("#f-stop").checked, rel: $("#f-rel").checked})); }catch(e){} }
+function restore(){ try{ const o = JSON.parse(localStorage.getItem(ST) || "null"); if (!o) return null;
+  sel = new Set((o.sel || []).filter(x => COLORS[x])); if (!sel.size) sel = new Set(Object.keys(COLORS));
+  Object.entries(o.f || {}).forEach(([i, v]) => { const e = $("#" + i); if (e && [...e.options].some(x => x.value === v)) e.value = v; });
+  $("#f-stop").checked = o.stop !== false; $("#f-rel").checked = !!o.rel; return o.tab; }catch(e){ return null; } }
+
+$("#theme").value = localStorage.getItem("aidp_theme") || "dark";
+$("#theme").onchange = () => { const t = $("#theme").value; localStorage.setItem("aidp_theme", t);
+  const dark = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light"); LivePanel.rerender(); };
+
+(async function(){
+  const t0 = restore();
+  try{ const v = await api("/api/version"); $("#ver").textContent = v.short || v.version; }catch(e){}
+  await loadData();
+  let last = null; try{ last = JSON.parse(localStorage.getItem("aidp_m_last") || "null"); }catch(e){}
+  $("#code").value = (last && last.code) || "600519"; $("#market").value = (last && last.market) || "A股";
+  LivePanel.mount($("#live"), $("#code").value, $("#market").value);
+  tab(t0 && $("#pg-" + t0) ? t0 : "pick");
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) loadData(); });   // 从后台切回来时自动刷新
+})();
+</script>
+</body>
+</html>

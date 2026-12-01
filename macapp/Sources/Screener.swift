@@ -24,7 +24,64 @@ struct ScrSignal: Codable, Identifiable, Hashable {
     let resonance: [String]?
     let validated: Bool?
     let validation_note: String?
+    let fund: ScrFund?
+    let trend: ScrTrend?
+    let flow: ScrFlow?
+    let policy: ScrPolicy?
     var id: String { code + method + date }
+}
+
+/// 右侧上升通道（screener/strength.py）
+struct ScrTrend: Codable, Hashable { let ok: Bool; let why: [String]; let r20: Double?; let r60: Double?; let to_high: Double? }
+/// 主力资金（亿元）：流入强 / 流入 / 流出
+struct ScrFlow: Codable, Hashable { let grade: String; let today: Double?; let d5: Double?; let why: [String] }
+/// 政策方向（screener/policy.py）：政策·走强 / 政策；不在清单时为 nil
+struct ScrPolicy: Codable, Hashable { let grade: String; let themes: [String]; let strong_themes: [String]; let why: [String] }
+let SCR_POLICY_COLORS: [String: Color] = ["政策·走强": Color(hex: "#E0559B"), "政策": Color(hex: "#B07CD8")]
+func policyTag(_ p: ScrPolicy?) -> some View {
+    Group { if let p { TagBadge(text: p.grade == "政策·走强" ? "政策·走强" : "政策", color: SCR_POLICY_COLORS[p.grade] ?? Theme.dim, tip: p.why.joined(separator: "；")) } }
+}
+/// 多条件强势股候选：最新交易日处于上升通道的股票
+struct ScrStrong: Codable, Identifiable, Hashable {
+    let code: String, name: String
+    let close: Double?, pct: Double?
+    let trend: ScrTrend
+    let fund: ScrFund?
+    let flow: ScrFlow?
+    let policy: ScrPolicy?
+    let methods: [String]?
+    var id: String { code }
+}
+let SCR_FLOW_COLORS: [String: Color] = ["流入强": Theme.green, "流入": Color(hex: "#5B8DEF"), "流出": Theme.red]
+
+struct TagBadge: View {
+    let text: String, color: Color, tip: String
+    var body: some View {
+        Text(text).font(.system(size: 10, weight: .bold)).foregroundColor(color).lineLimit(1).fixedSize()
+            .padding(.horizontal, 4).overlay(RoundedRectangle(cornerRadius: 3).stroke(color)).help(tip)
+    }
+}
+
+/// 业绩等级（screener/fundamentals.py）：优 / 良 / 中 / 差
+struct ScrFund: Codable, Hashable {
+    let grade: String
+    let period: String
+    let notice: String?
+    let industry: String?
+    let why: [String]
+}
+let SCR_FUND_COLORS: [String: Color] = ["优": Theme.green, "良": Color(hex: "#5B8DEF"), "中": Theme.dim, "差": Theme.red]
+
+struct FundBadge: View {
+    let f: ScrFund?
+    var body: some View {
+        if let f {
+            let c = SCR_FUND_COLORS[f.grade] ?? Theme.dim
+            Text("业绩\(f.grade)").font(.system(size: 10, weight: .bold)).foregroundColor(c)
+                .padding(.horizontal, 4).overlay(RoundedRectangle(cornerRadius: 3).stroke(c))
+                .help(f.period + "：" + f.why.joined(separator: "；"))
+        }
+    }
 }
 
 struct ScrRegime: Codable { let date: String; let above_ma20: Bool }
@@ -42,6 +99,9 @@ struct ScanResult: Codable {
     let regime: ScrRegime?
     let backtest: ScrBT?
     let watch: [ScrWatch]?
+    let strong: [ScrStrong]?
+    let flow_time: String?
+    let policy_time: String?
 }
 
 struct ScrWatch: Codable, Identifiable, Hashable {
@@ -49,6 +109,7 @@ struct ScrWatch: Codable, Identifiable, Hashable {
     let neck: Double, upper: Double, close: Double, to_upper: Double
     let waited: Int, left: Int, dd: Double
     let pe: Double?
+    let fund: ScrFund?
     var id: String { code + date }
 }
 
@@ -79,6 +140,11 @@ final class ScreenerModel: ObservableObject {
     @Published var methods: Set<String> = Set(SCR_METHODS)
     @Published var days = 0            // 0 = 仅最新交易日，2 = 近 3 日
     @Published var validatedOnly = false
+    @Published var trendOnly = false    // 只看上升通道
+    @Published var flowFilter = "all"   // all / in 主力净流入 / strong 流入强
+    @Published var policyFilter = "all" // all / in 属于政策方向 / strong 政策方向且板块走强
+    @Published var showStrong = false   // 多条件强势股名单
+    @Published var fundFilter = "all"   // all / nobad 剔除业绩差 / good 良及以上 / best 只看优
     @Published var minScore = 0
     @Published var selectedID: String?
     @Published var autoRefresh = true
@@ -142,6 +208,31 @@ final class ScreenerModel: ObservableObject {
     var rows: [ScrSignal] {
         (result?.signals ?? []).filter {
             methods.contains($0.method) && $0.days_ago <= days && Int($0.score) >= minScore && (!validatedOnly || $0.validated == true)
+                && fundOK(s: $0.fund, pe: $0.pe) && (!trendOnly || $0.trend?.ok == true) && flowOK($0.flow) && policyOK($0.policy)
+        }
+    }
+    var strongRows: [ScrStrong] { (result?.strong ?? []).filter { fundOK(s: $0.fund, pe: nil) && flowOK($0.flow) && policyOK($0.policy) } }
+    func policyOK(_ p: ScrPolicy?) -> Bool {
+        switch policyFilter {
+        case "in": return p != nil
+        case "strong": return p?.grade == "政策·走强"
+        default: return true
+        }
+    }
+    func flowOK(_ f: ScrFlow?) -> Bool {
+        switch flowFilter {
+        case "in": return f?.grade == "流入" || f?.grade == "流入强"
+        case "strong": return f?.grade == "流入强"
+        default: return true
+        }
+    }
+    func fundOK(s fund: ScrFund?, pe: Double?) -> Bool {
+        let g = fund?.grade
+        switch fundFilter {
+        case "nobad": return g != "差" && !(g == nil && (pe ?? 0) < 0)
+        case "good": return g == "优" || g == "良"
+        case "best": return g == "优"
+        default: return true
         }
     }
     func count(_ m: String) -> Int { (result?.signals ?? []).filter { $0.method == m && $0.days_ago <= days }.count }
@@ -239,7 +330,8 @@ struct ScrHeader: View {
 struct ScrFilters: View {
     @EnvironmentObject var m: ScreenerModel
     var body: some View {
-        HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 8) {   // 第一行：方法 + 观察名单 + 强势股 + 日期 / 分数
             ForEach(SCR_METHODS, id: \.self) { k in
                 let on = m.methods.contains(k)
                 let c = Color(hex: SCR_COLORS[k] ?? "#5B8DEF")
@@ -248,7 +340,7 @@ struct ScrFilters: View {
                     if on { m.methods.remove(k) } else { m.methods.insert(k) }
                 } label: {
                     HStack(spacing: 5) {
-                        Text(k).font(.system(size: 12, weight: .semibold))
+                        Text(k).font(.system(size: 12, weight: .semibold)).lineLimit(1).fixedSize()
                         Text("\(m.count(k))").font(monoF(11))
                         if v.hasPrefix("有效") { Text("✓").font(.system(size: 10, weight: .bold)).foregroundColor(Theme.green) }
                     }
@@ -260,10 +352,10 @@ struct ScrFilters: View {
                 .buttonStyle(.plain)
                 .help(v.isEmpty ? k : "回测结论：\(v)")
             }
-            Button { m.showWatch.toggle() } label: {
+            Button { m.showWatch.toggle(); if m.showWatch { m.showStrong = false } } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "eye").font(.system(size: 10, weight: .bold))
-                    Text("假跌破观察").font(.system(size: 12, weight: .semibold))
+                    Text("假跌破观察").font(.system(size: 12, weight: .semibold)).lineLimit(1).fixedSize()
                     Text("\(m.result?.watch?.count ?? 0)").font(monoF(11))
                 }
                 .padding(.horizontal, 9).padding(.vertical, 4)
@@ -273,14 +365,111 @@ struct ScrFilters: View {
             }
             .buttonStyle(.plain)
             .help("已翻回颈线、还没突破上颈线的股票：突破上颈线那天才出买入信号")
+            Button { m.showStrong.toggle(); if m.showStrong { m.showWatch = false } } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "star.fill").font(.system(size: 10, weight: .bold))
+                    Text("多条件强势股").font(.system(size: 12, weight: .semibold)).lineLimit(1).fixedSize()
+                    Text("\(m.strongRows.count)").font(monoF(11))
+                }
+                .padding(.horizontal, 9).padding(.vertical, 4)
+                .foregroundColor(m.showStrong ? Theme.bg : Theme.gold)
+                .background(Capsule().fill(m.showStrong ? Theme.gold : Color.clear))
+                .overlay(Capsule().stroke(Theme.gold))
+            }
+            .buttonStyle(.plain)
+            .help("全市场：右侧上升通道 + 业绩 + 主力资金 + 政策方向，四个条件同时满足的强势股（不依赖形态信号）")
             Spacer(minLength: 8)
             Picker("", selection: $m.days) { Text("仅最新交易日").tag(0); Text("近 3 个交易日").tag(2) }
                 .labelsHidden().frame(width: 130)
             Picker("", selection: $m.minScore) { Text("全部分数").tag(0); Text("≥ 60 分").tag(60); Text("≥ 80 分").tag(80) }
                 .labelsHidden().frame(width: 100)
-            Toggle("只看回测验证有效", isOn: $m.validatedOnly).toggleStyle(.checkbox)
+        }
+        HStack(spacing: 10) {   // 第二行：条件筛选（业绩 / 趋势 / 资金 / 政策），信号列表和强势股名单都生效
+            Text("条件筛选").font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.dim)
+            Picker("", selection: $m.fundFilter) {
+                Text("业绩不限").tag("all"); Text("剔除业绩差").tag("nobad"); Text("业绩良及以上").tag("good"); Text("只看业绩优").tag("best")
+            }
+            .labelsHidden().frame(width: 120)
+            .help("业绩等级来自信号日已公告的最新季报/年报：优 = 营收、净利润双增长且 ROE 高、现金流为正、增长持续；差 = 亏损或净利润下滑超 30%。回测（2025–2026）显示：在这些形态的短线持有期内，业绩等级对超额收益没有稳定影响，业绩层主要用于排雷和中长线持股参考")
+            Toggle("只看上升通道", isOn: $m.trendOnly).toggleStyle(.checkbox).fixedSize()
+                .help("右侧上升通道：收盘 > 20 日线 > 60 日线，两条均线都向上，低点抬高，离 60 日高点不超过 15%")
+            Picker("", selection: $m.flowFilter) { Text("资金不限").tag("all"); Text("主力净流入").tag("in"); Text("主力流入强").tag("strong") }
+                .labelsHidden().frame(width: 105)
+                .help("主力资金（腾讯行情，最新）：流入 = 近 5 日主力净流入 > 0；流入强 = 今日和近 5 日都净流入")
+            Picker("", selection: $m.policyFilter) { Text("政策不限").tag("all"); Text("属于政策方向").tag("in"); Text("政策且板块走强").tag("strong") }
+                .labelsHidden().frame(width: 125)
+                .help("政策方向：股票属于人工整理的政策方向清单（十五五规划建议、政府工作报告点名的产业，见 screener/policy_themes.json）里的板块；板块走强 = 该板块近 20 日涨幅高于大盘基准且近 5 日主力净流入为正。清单只有今天的版本，无法严格回测，只用于筛选")
+            Toggle("只看回测验证有效", isOn: $m.validatedOnly).toggleStyle(.checkbox).fixedSize()
+            Spacer(minLength: 0)
+        }
         }
         .padding(.horizontal, 14).padding(.vertical, 8).panel()
+    }
+}
+
+struct StrongList: View {
+    @EnvironmentObject var m: ScreenerModel
+    @EnvironmentObject var st: Store
+    var body: some View {
+        let rs = m.strongRows
+        let up = m.result?.regime?.above_ma20 == true
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(text: "多条件强势股 · \(rs.count) 只", trailing: "全市场处于右侧上升通道的股票 × 业绩 × 资金 × 政策筛选 · 越强越靠前")
+            HStack(spacing: 10) {
+                Button("四个条件同时满足") { m.fundFilter = "good"; m.flowFilter = "in"; m.policyFilter = "strong" }
+                Text(up ? "当前大盘在 20 日线上（回测里强势股有超额的环境）" : "当前大盘在 20 日线下（回测里此时强势股没有超额，谨慎）")
+                    .font(.system(size: 12, weight: .semibold)).foregroundColor(up ? Theme.green : Theme.yellow)
+                if let t = m.result?.flow_time, !t.isEmpty { Text("资金数据 \(t)").font(.system(size: 11)).foregroundColor(Theme.dim) }
+                if let t = m.result?.policy_time, !t.isEmpty { Text("政策板块数据 \(t)").font(.system(size: 11)).foregroundColor(Theme.dim) }
+            }
+            Text("回测（2025–2026，之后 20 个交易日相对全市场等权指数）：上升通道 + 业绩良及以上，大盘在 20 日线上时平均超额 +1.3%，业绩优 +2.3%；大盘在 20 日线下时没有超额。2026 年下半年强势股集体回撤（−10%），行情转弱时会失效，务必设好止损。主力资金条件暂无足够历史数据回测（每天扫描自动存档，积累后再验证）。政策方向：清单和概念板块成分只有今天的版本，无法严格回测；用申万行业近似回测“板块走强”这一半，叠加在上升通道 + 业绩良及以上之上，行业走强时平均超额 +1.1%（未走强 +0.2%），但 4 个半年里有 2 个为负，不稳定，所以只做筛选、不加分。")
+                .font(.system(size: 11.5)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 0) {
+                Text("股票").frame(width: 200, alignment: .leading)
+                Text("现价").frame(width: 70, alignment: .trailing)
+                Text("今日").frame(width: 70, alignment: .trailing)
+                Text("20日涨幅").frame(width: 76, alignment: .trailing)
+                Text("距60日高点").frame(width: 84, alignment: .trailing)
+                Text("业绩").frame(width: 110, alignment: .leading).padding(.leading, 14)
+                Text("政策方向").frame(width: 190, alignment: .leading)
+                Text("今日主力(亿)").frame(width: 90, alignment: .trailing)
+                Text("5日主力(亿)").frame(width: 90, alignment: .trailing)
+                Text("近期形态信号").frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 14)
+            }
+            .font(.system(size: 11)).foregroundColor(Theme.dim)
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(rs) { s in
+                        HStack(spacing: 0) {
+                            HStack(spacing: 5) {
+                                Text(s.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                                Text(s.code).font(monoF(10)).foregroundColor(Theme.dim)
+                                if let f = s.flow { TagBadge(text: f.grade, color: SCR_FLOW_COLORS[f.grade] ?? Theme.dim, tip: f.why.joined(separator: "；")) }
+                            }
+                            .frame(width: 200, alignment: .leading)
+                            Text(s.close.map { String(format: "%.2f", $0) } ?? "—").font(monoF(12)).frame(width: 70, alignment: .trailing)
+                            Text(s.pct.map { signed($0) } ?? "—").font(monoF(12)).foregroundColor(Theme.up(s.pct ?? 0)).frame(width: 70, alignment: .trailing)
+                            Text(s.trend.r20.map { signed($0, 1) } ?? "—").font(monoF(12)).foregroundColor(Theme.up(s.trend.r20 ?? 0)).frame(width: 76, alignment: .trailing)
+                            Text(s.trend.to_high.map { String(format: "%.1f%%", $0) } ?? "—").font(monoF(12)).foregroundColor(Theme.dim).frame(width: 84, alignment: .trailing)
+                            HStack(spacing: 4) { FundBadge(f: s.fund) }.frame(width: 110, alignment: .leading).padding(.leading, 14)
+                            HStack(spacing: 4) {
+                                policyTag(s.policy)
+                                if let p = s.policy { Text((p.strong_themes.isEmpty ? p.themes : p.strong_themes).prefix(2).joined(separator: "、")).font(.system(size: 11)).foregroundColor(Theme.dim).lineLimit(1) }
+                            }.frame(width: 190, alignment: .leading)
+                            Text(s.flow?.today.map { String(format: "%+.2f", $0) } ?? "—").font(monoF(12)).foregroundColor(Theme.up(s.flow?.today ?? 0)).frame(width: 90, alignment: .trailing)
+                            Text(s.flow?.d5.map { String(format: "%+.2f", $0) } ?? "—").font(monoF(12)).foregroundColor(Theme.up(s.flow?.d5 ?? 0)).frame(width: 90, alignment: .trailing)
+                            Text((s.methods ?? []).joined(separator: "、")).font(.system(size: 11)).foregroundColor(Theme.dim)
+                                .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 14)
+                        }
+                        .padding(.vertical, 5).padding(.horizontal, 6)
+                        .contentShape(Rectangle())
+                        .onTapGesture { st.openStock(s.code) }
+                        .help("点击打开个股研判")
+                    }
+                }
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).panel()
     }
 }
 
@@ -321,7 +510,8 @@ struct WatchList: View {
                                 .foregroundColor(w.to_upper <= 3 ? Theme.gold : Theme.ink).frame(width: 80, alignment: .trailing)
                             Text("\(w.waited) / \(w.left) 天").font(monoF(11.5)).foregroundColor(Theme.dim).frame(width: 90, alignment: .trailing)
                             Text(String(format: "%.0f%%", w.dd)).font(monoF(11.5)).foregroundColor(Theme.dim).frame(width: 60, alignment: .trailing)
-                            if let pe = w.pe, pe < 0 { Text("亏损股").font(.system(size: 10.5)).foregroundColor(Theme.yellow).padding(.leading, 10) }
+                            if w.fund != nil { FundBadge(f: w.fund).padding(.leading, 10) }
+                            else if let pe = w.pe, pe < 0 { Text("亏损股").font(.system(size: 10.5)).foregroundColor(Theme.yellow).padding(.leading, 10) }
                             Spacer()
                         }
                         .padding(.vertical, 5).padding(.horizontal, 6)
@@ -337,7 +527,7 @@ struct WatchList: View {
 struct ScrList: View {
     @EnvironmentObject var m: ScreenerModel
     var body: some View {
-        if m.showWatch { WatchList() } else { ScrListBody() }
+        if m.showStrong { StrongList() } else if m.showWatch { WatchList() } else { ScrListBody() }
     }
 }
 
@@ -350,7 +540,7 @@ struct ScrListBody: View {
             HStack(spacing: 0) {
                 Group {
                     Text("信号日").frame(width: 86, alignment: .leading)
-                    Text("股票").frame(width: 150, alignment: .leading)
+                    Text("股票").frame(width: 230, alignment: .leading)
                     Text("方法").frame(width: 112, alignment: .leading)
                     Text("评分").frame(width: 50, alignment: .trailing)
                     Text("信号价").frame(width: 72, alignment: .trailing)
@@ -391,8 +581,12 @@ struct ScrRow: View {
                 HStack(spacing: 5) {
                     Text(sig.name).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
                     Text(sig.code).font(monoF(10)).foregroundColor(Theme.dim)
+                    FundBadge(f: sig.fund)
+                    if sig.trend?.ok == true { TagBadge(text: "通道", color: Theme.gold, tip: sig.trend!.why.joined(separator: "；")) }
+                    if let f = sig.flow { TagBadge(text: f.grade, color: SCR_FLOW_COLORS[f.grade] ?? Theme.dim, tip: f.why.joined(separator: "；")) }
+                    if let p = sig.policy { TagBadge(text: "政策", color: SCR_POLICY_COLORS[p.grade] ?? Theme.dim, tip: p.why.joined(separator: "；")) }
                 }
-                .frame(width: 150, alignment: .leading)
+                .frame(width: 230, alignment: .leading)
                 HStack(spacing: 4) {
                     Text(sig.method).font(.system(size: 12, weight: .semibold)).foregroundColor(c)
                     if ok { Text("✓").font(.system(size: 10, weight: .bold)).foregroundColor(Theme.green) }
@@ -454,6 +648,13 @@ struct ScrDetail: View {
                         if let t = s.targets, !t.isEmpty {
                             block("目标位", [t.map { String(format: "%.2f", $0) }.joined(separator: " / ")], Theme.green)
                         }
+                        if let f = s.fund {
+                            block("业绩：\(f.grade)（\(f.period)，\(f.notice ?? "") 公告\(f.industry.map { "，" + $0 } ?? "")）", f.why, SCR_FUND_COLORS[f.grade] ?? Theme.dim)
+                        } else { block("业绩", ["暂无财报数据"], Theme.dim) }
+                        if let t = s.trend { block(t.ok ? "趋势：右侧上升通道（信号日）" : "趋势：不在上升通道（信号日）", t.why, t.ok ? Theme.gold : Theme.dim) }
+                        if let f = s.flow { block("主力资金：\(f.grade)（最新）", f.why, SCR_FLOW_COLORS[f.grade] ?? Theme.dim) }
+                        if let p = s.policy { block(p.grade == "政策·走强" ? "政策方向：属于政策方向，板块走强（最新）" : "政策方向：属于政策方向，板块未走强（最新）", p.why, SCR_POLICY_COLORS[p.grade] ?? Theme.dim) }
+                        else { block("政策方向", ["不在政策方向清单的板块里"], Theme.dim) }
                         if let f = s.flags, !f.isEmpty { block("风险提示", f, Theme.yellow) }
                         if let r = s.resonance, !r.isEmpty { block("共振", ["10 个交易日内还出现了 " + r.joined(separator: "、") + "（回测显示共振不提高胜率）"], Theme.dim) }
                         Button { st.openStock(s.code) } label: { Label("个股研判 \(s.code) →", systemImage: "chart.line.uptrend.xyaxis") }

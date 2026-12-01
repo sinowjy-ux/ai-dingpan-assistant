@@ -62,7 +62,9 @@ func yi(_ x: Double?) -> String {
     return abs(x) >= 10000 ? String(format: "%.2f 万亿", x / 10000) : String(format: "%.1f 亿", x)
 }
 func favKey(_ source: String, _ market: String, _ date: String, _ code: String, _ method: String) -> String {
-    [source, market, date, code, method].joined(separator: "|")
+    // 个股收藏以“股票”为单位（不分日期、方法），研判页和统计页同一条
+    source == "stock" ? ["stock", market, code.uppercased()].joined(separator: "|")
+        : [source, market, date, code, method].joined(separator: "|")
 }
 
 // MARK: - 数据库模型（统计页、复盘页、收藏）
@@ -84,7 +86,22 @@ final class JournalModel: ObservableObject {
     @Published var reviewLog: [String] = []
     @Published var error: String?
     @Published var favKeys: Set<String> = []
-    @Published var sourceFilter = "all"          // all | screener | monitor
+    @Published var sourceFilter = "all"          // all | screener | monitor | stock | both（交集）
+    @Published var card: CardItem?              // 统计页双击打开的个股弹窗
+    // 交集页：两边都选中 / 连续选中
+    @Published var bothSub = UserDefaults.standard.string(forKey: "dash_sub") ?? "both" { didSet { UserDefaults.standard.set(bothSub, forKey: "dash_sub") } }      // both | streak
+    @Published var streakSrc = UserDefaults.standard.string(forKey: "dash_ssrc") ?? "all" { didSet { UserDefaults.standard.set(streakSrc, forKey: "dash_ssrc") } }  // all | screener | monitor
+    @Published var streakMin = max(1, UserDefaults.standard.integer(forKey: "dash_minn") == 0 ? 2 : UserDefaults.standard.integer(forKey: "dash_minn")) { didSet { UserDefaults.standard.set(streakMin, forKey: "dash_minn") } }
+    @Published var streakHit = UserDefaults.standard.bool(forKey: "dash_hit") { didSet { UserDefaults.standard.set(streakHit, forKey: "dash_hit") } }
+    @Published var streaks: JV = .null
+    @Published var streakKey = ""
+    func loadStreaks() async {
+        let key = "\(date)|\(streakSrc)|\(streakHit)"
+        if key == streakKey && !streaks.isNull { return }
+        streaks = .null
+        let r = (try? await api.get("/api/db/streaks?date=\(date)&source=\(streakSrc)&hit=\(streakHit ? 1 : 0)", JV.self, timeout: 60)) ?? .null
+        if key == "\(date)|\(streakSrc)|\(streakHit)" { streaks = r; streakKey = key }
+    }
     @Published var toast: String?
     @Published var scrollTo: Int?               // 自检用：复盘页滚动到第几节
     // 删除

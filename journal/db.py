@@ -86,7 +86,18 @@ def conn():
     c.execute("PRAGMA foreign_keys=ON")
     c.execute("PRAGMA journal_mode=WAL")
     c.executescript(SCHEMA)
+    global _migrated
+    if not _migrated:
+        # beta.2：个股研判每只股票只保留最新一次；个股收藏按“股票”记，不按日期重复
+        c.execute("DELETE FROM analyses WHERE id NOT IN (SELECT MAX(id) FROM analyses GROUP BY code, market)")
+        c.execute("""DELETE FROM favorites WHERE source='stock' AND id NOT IN
+                     (SELECT MAX(id) FROM favorites WHERE source='stock' GROUP BY market, UPPER(code))""")
+        c.commit()
+        _migrated = True
     return c
+
+
+_migrated = False
 
 
 def rows(sql, args=()):
@@ -138,6 +149,12 @@ def save_picks(items, source, market, pool="", info=""):
 
 def set_favorite(item, on=True):
     key = (item.get("source", ""), item.get("market", "cn"), item.get("date", ""), item["code"], item.get("method", ""))
+    if key[0] == "stock":
+        # 个股收藏以“股票”为单位：研判页、统计页任何一天点收藏/取消，都是同一条记录
+        execute("DELETE FROM favorites WHERE source='stock' AND market=? AND UPPER(code)=UPPER(?)", (key[1], key[3]))
+        if not on:
+            return 1
+        key = ("stock", key[1], key[2] or stamp()[:10], key[3], "个股研判")
     if not on:
         return execute("DELETE FROM favorites WHERE source=? AND market=? AND date=? AND code=? AND method=?", key)
     return execute("""INSERT OR REPLACE INTO favorites(source,market,date,code,name,method,price,note,detail,created)
@@ -156,6 +173,8 @@ def save_analysis(d, params):
     m, c, z, sm = d.get("meta", {}), d.get("composite", {}), d.get("sizing", {}), d.get("summary", {})
     now = stamp()
     bz = c.get("buy_zone") or [None, None]
+    # 同一只股票重复研判只保留最新一次
+    execute("DELETE FROM analyses WHERE code=? AND market=?", (m.get("code"), m.get("market")))
     return execute("""INSERT INTO analyses(created,date,code,market,name,price,chg,rating,score,buy_lo,buy_hi,stop,target,rr,summary,params)
                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                    (now, now[:10], m.get("code"), m.get("market"), m.get("cn_name") or m.get("name"), m.get("price"), m.get("chg"),
@@ -202,8 +221,70 @@ def day(date):
                     ORDER BY p.source, p.validated DESC, p.score DESC""", (date,))
     rv = rows("SELECT date,kind,created,summary FROM reviews WHERE date=?", (date,))
     favs = rows("SELECT * FROM favorites WHERE date=? ORDER BY created DESC", (date,))
-    return {"date": date, "picks": [_pick_out(p) for p in picks], "review": rv[0] if rv else None,
+    out = [_pick_out(p) for p in picks]
+    return {"date": date, "picks": out, "review": rv[0] if rv else None, "both": overlap(out),
             "favorites": favs, "methods": method_stats(date, date), "analyses": analyses(200, date)}
+
+
+def overlap(picks):
+    """交集：同一天里主力选股和 AI 盯盘都选中的股票（同市场同代码）。
+    后续表现（T+1/3/5、超额、5日最高、止损）按主力选股那条记录（收盘信号价）；当日收用盯盘那条（盘中触发价）。"""
+    g = {}
+    for p in picks:
+        if p["source"] in ("screener", "monitor"):
+            g.setdefault((p["market"], p["code"]), {"screener": [], "monitor": []})[p["source"]].append(p)
+    out = []
+    for (mk, code), v in g.items():
+        if not v["screener"] or not v["monitor"]:
+            continue
+        s = sorted(v["screener"], key=lambda x: (not x["validated"], -(x["score"] or 0)))
+        m = sorted(v["monitor"], key=lambda x: (not x["validated"], x.get("time") or ""))
+        s0, m0 = s[0], m[0]
+        perf = {k: s0.get(k) for k in ("r1", "r3", "r5", "b1", "b3", "b5", "max5", "min5", "stop_hit", "stop", "days")}
+        out.append({"market": mk, "code": code, "name": s0["name"] or m0["name"], "date": s0["date"],
+                    "validated": bool(s0["validated"] and m0["validated"]),
+                    "screener": [{"method": x["method"], "score": x["score"], "validated": x["validated"], "price": x["price"],
+                                  "stop": x.get("stop")} for x in s],
+                    "monitor": [{"method": x["method"], "grade": x.get("grade"), "score": x["score"], "validated": x["validated"],
+                                 "time": x.get("time"), "price": x["price"], "r0": x.get("r0")} for x in m],
+                    "r0": m0.get("r0"), **perf})
+    out.sort(key=lambda x: (not x["validated"], -(x["screener"][0]["score"] or 0)))
+    return out
+
+
+def streaks(date, source="all", lookback=60, hit=False):
+    """连续选中：截至 date，每只股票连续多少个“有记录的交易日”被选中（source=all|screener|monitor）。
+    交易日历取数据库里该来源有记录的日期（没开盘盯盘/没扫描的日子不算断档）。"""
+    src = "" if source not in ("screener", "monitor") else source
+    cond, args = ("date<=? AND source=?", (date, src)) if src else ("date<=? AND source IN ('screener','monitor')", (date,))
+    if hit:     # 只算 盯盘命中（A/B）/ 选股已验证
+        cond += " AND validated=1"
+    cal = [r["date"] for r in rows("SELECT DISTINCT date FROM picks WHERE %s ORDER BY date DESC LIMIT ?" % cond, args + (lookback,))]
+    if not cal or cal[0] != date:
+        return {"date": date, "source": source or "all", "hit": hit, "calendar": cal, "items": []}
+    ps = rows("""SELECT p.source, p.market, p.code, p.name, p.date, p.method, p.grade, p.score, p.validated, p.price, p.time
+                 FROM picks p WHERE p.%s AND p.date>=? ORDER BY p.date, p.time""" % cond.replace(" AND source", " AND p.source"),
+              args + (cal[-1],))
+    g = {}
+    for p in ps:
+        g.setdefault((p["market"], p["code"]), {}).setdefault(p["date"], []).append(p)
+    out = []
+    for (mk, code), byd in g.items():
+        if date not in byd:
+            continue
+        n = 0
+        while n < len(cal) and cal[n] in byd:
+            n += 1
+        days = cal[:n][::-1]          # 升序：首次入选 → 今天
+        f0 = min(byd[days[0]], key=lambda x: (x["time"] or "99:99") if x["source"] == "monitor" else "00:00")
+        out.append({"market": mk, "code": code, "name": byd[date][0]["name"], "streak": n, "first_date": days[0],
+                    "first_price": f0["price"], "first_time": f0["time"] or "", "first_source": f0["source"],
+                    "validated": any(x["validated"] for x in byd[date]),
+                    "days": [{"date": d, "picks": [{"source": x["source"], "method": x["method"], "grade": x["grade"],
+                                                    "score": x["score"], "validated": bool(x["validated"]), "price": x["price"],
+                                                    "time": x["time"] or ""} for x in byd[d]]} for d in days]})
+    out.sort(key=lambda x: (-x["streak"], not x["validated"], x["code"]))
+    return {"date": date, "source": source or "all", "hit": hit, "calendar": cal[:20][::-1], "items": out}
 
 
 def dates(limit=400):

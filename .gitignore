@@ -4,6 +4,9 @@ data/*.log
 screener/cache/klines/*.csv
 screener/cache/quotes.json
 screener/cache/scan_latest.json
+screener/cache/fundamentals.json
+screener/cache/flow_*
+screener/cache/policy_latest.json
 screener/cache/*.log
 monitor/cache/*
 !monitor/cache/.gitkeep
