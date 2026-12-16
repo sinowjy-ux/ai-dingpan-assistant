@@ -2,11 +2,11 @@
 # 在 Mac 上打发布包：zsh macapp/package_release.sh
 #
 # 产出（放在桌面“AI盯盘助手_v版本号_发布包”文件夹里）：
-#   GitHub上传/AIDingPan_v版本号_mac.dmg   —— 拖进 GitHub 发行版草稿
-#   百度网盘上传/AI盯盘助手_v版本号/          —— 整个文件夹拖进百度网盘“AI盯盘助手”目录
+#   GitHub上传/            —— 里面 7 个文件全部拖进 GitHub“新建发行版”网页（脚本最后会自动打开这个网页，说明已填好）
+#   百度网盘上传/AI盯盘助手_v版本号/ —— 整个文件夹拖进百度网盘“AI盯盘助手”目录
 #
 # 运行环境（Python + numpy）沿用 v1.0.0-beta.2 安装包里自带的那一份，会先下载上一版 dmg 并核对校验值。
-# Windows 安装包和演示视频不在这里生成：先把它们下载到“下载”文件夹，脚本会自动放进网盘文件夹。
+# Windows 安装包和演示视频不在这里生成：先把它们下载到“下载”文件夹，脚本会自动放进两个上传文件夹。
 set -e
 cd "$(dirname "$0")/.."
 ROOT=$PWD
@@ -99,24 +99,54 @@ curl -fs -X POST http://127.0.0.1:8791/api/shutdown >/dev/null 2>&1 || true
 sleep 1; hdiutil detach "$MNT" -quiet || hdiutil detach "$MNT" -force -quiet
 [[ $ok == 1 ]] && echo "  ✓ 后台引擎能正常启动" || { echo "  ✗ 后台引擎没起来，日志："; tail -20 "$WORK/selftest.log"; exit 1; }
 
+echo "› 找 Windows 安装包和演示视频（在“下载”文件夹里）"
+DL="$HOME/Downloads"
+WZIP=( "$DL"/AIDingPan_v${VER}_Windows*.zip(N.om) ); WZIP=${WZIP[1]}          # 取最新下载的一个
+VID=( "$DL"/(AI盯盘助手_v${VER}_发布视频|AIDingPan_v${VER}_Demo)*.mp4(N.om) ); VID=${VID[1]}
+[[ -n "$WZIP" ]] && echo "  ✓ $WZIP" || echo "  ! 没找到 AIDingPan_v${VER}_Windows.zip，需要手动放进两个上传文件夹"
+[[ -n "$VID" ]] && echo "  ✓ $VID" || echo "  ! 没找到演示视频，需要手动放进两个上传文件夹"
+
+echo "› 整理 GitHub 上传文件夹"
+cp docs/首次打开必读-mac.txt "$GH/AIDingPan_ReadMeFirst_mac.txt"
+cp docs/首次打开必读-Windows.txt "$GH/AIDingPan_ReadMeFirst_Windows.txt"
+cp docs/说明书.html "$GH/AIDingPan_v${VER}_Manual.html"
+[[ -n "$WZIP" ]] && cp "$WZIP" "$GH/AIDingPan_v${VER}_Windows.zip"
+[[ -n "$VID" ]] && cp "$VID" "$GH/AIDingPan_v${VER}_Demo.mp4"
+{
+  echo "$(shasum -a 256 "$DMG" | cut -d' ' -f1)  AIDingPan_v${VER}_mac.dmg"
+  [[ -n "$WZIP" ]] && echo "$(shasum -a 256 "$WZIP" | cut -d' ' -f1)  AIDingPan_v${VER}_Windows.zip"
+} > "$GH/SHA256SUMS.txt"
+# 发行版说明：docs/发布说明/v版本号.md 去掉第一行标题
+NOTES="$OUT/发行版说明（已自动填进网页，备用）.md"
+sed '1{/^# /d;}' "docs/发布说明/v${VER}.md" | sed '1{/^$/d;}' > "$NOTES"
+
 echo "› 整理百度网盘文件夹"
 cp "$DMG" "$BD/Mac版/AI盯盘助手_v${VER}_mac.dmg"
 cp docs/说明书.html docs/首次打开必读-mac.txt "$BD/Mac版/"
 cp docs/说明书.html docs/首次打开必读-Windows.txt "$BD/Windows版/"
 cp docs/更新日志.md docs/反馈模板.txt "$BD/"
-DL="$HOME/Downloads"
-WZIP=( "$DL"/AIDingPan_v${VER}_Windows*.zip(N.om) ); WZIP=${WZIP[1]}          # 取最新下载的一个
-VID=( "$DL"/(AI盯盘助手_v${VER}_发布视频|AIDingPan_v${VER}_Demo)*.mp4(N.om) ); VID=${VID[1]}
-[[ -n "$WZIP" ]] && cp "$WZIP" "$BD/Windows版/AI盯盘助手_v${VER}_Windows.zip" || echo "  ! 没在“下载”里找到 AIDingPan_v${VER}_Windows.zip，网盘的 Windows版 文件夹需要手动放进去"
-[[ -n "$VID" ]] && cp "$VID" "$BD/演示视频_v${VER}.mp4" || echo "  ! 没在“下载”里找到演示视频，需要手动放进网盘文件夹，命名为 演示视频_v${VER}.mp4"
-
-{
-  echo "$(shasum -a 256 "$DMG" | cut -d' ' -f1)  AIDingPan_v${VER}_mac.dmg"
-  [[ -n "$WZIP" ]] && echo "$(shasum -a 256 "$WZIP" | cut -d' ' -f1)  AIDingPan_v${VER}_Windows.zip"
-  echo "# 百度网盘里的文件名不同，内容相同：AI盯盘助手_v${VER}_mac.dmg / AI盯盘助手_v${VER}_Windows.zip"
+[[ -n "$WZIP" ]] && cp "$WZIP" "$BD/Windows版/AI盯盘助手_v${VER}_Windows.zip"
+[[ -n "$VID" ]] && cp "$VID" "$BD/演示视频_v${VER}.mp4"
+{ cat "$GH/SHA256SUMS.txt"
+  echo "# 网盘里的文件名是 AI盯盘助手_v${VER}_mac.dmg / AI盯盘助手_v${VER}_Windows.zip，和上面是同一个文件"
 } > "$BD/SHA256SUMS.txt"
 
 echo
 echo "完成：$OUT"
-cat "$BD/SHA256SUMS.txt"
+cat "$GH/SHA256SUMS.txt"
+
+# 打开 GitHub“新建发行版”网页（版本号、标题、预发布已填好），发行版说明复制到剪贴板
+enc() { perl -pe 's/([^A-Za-z0-9\-._~])/sprintf("%%%02X", ord($1))/seg'; }
+BRANCH=$(git rev-parse --abbrev-ref HEAD)
+TITLE="AI 盯盘助手 v${VER}（公测第 3 版）"
+URL="https://github.com/sinowjy-ux/ai-dingpan-assistant/releases/new?tag=v${VER}&target=$(printf %s "$BRANCH" | enc)&title=$(printf %s "$TITLE" | enc)&prerelease=1"
+pbcopy < "$NOTES"
+echo
+echo "下一步："
+echo "  1. 浏览器会打开 GitHub“新建发行版”网页，版本号、标题、预发布已填好"
+echo "  2. 在大的说明框里按 ⌘V 粘贴（发行版说明已复制到剪贴板）"
+echo "  3. 把“GitHub上传”文件夹里的 7 个文件全部拖到网页下方的附件区，等进度条走完"
+echo "  4. 点 Publish release"
+echo "  5. 把“百度网盘上传”里的整个文件夹上传到百度网盘，分享链接发给 Claude"
 open "$OUT"
+open "$URL"
