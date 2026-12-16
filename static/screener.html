@@ -78,7 +78,7 @@ footer{margin-top:18px;font-size:12px}
       <div class="icon-sq" style="color:var(--warn)">主</div>
       <div style="flex:1;min-width:0">
         <div class="ttl">主力选股 <span class="ypill" id="s-pill">A股全市场 — 只</span></div>
-        <div class="fresh"><i id="f-dot"></i><b id="f-txt">—</b><span class="dim" style="font-size:12px">· 8 种K线与筹码形态，每天收盘或盘中扫描</span></div>
+        <div class="fresh"><i id="f-dot"></i><b id="f-txt">—</b><span class="dim" style="font-size:12px">· 4 种K线与筹码形态 + 箱体确认，每天收盘或盘中扫描</span></div>
       </div>
       <div class="clk"><b class="num" id="s-clock">--:--:--</b><small id="s-clock2"></small></div>
       <div class="kvs2"><div><span class="dim">数据日期</span><b id="s-date">—</b></div><div><span class="dim">行情时间</span><b id="s-qt">—</b></div>
@@ -105,6 +105,7 @@ footer{margin-top:18px;font-size:12px}
     <select id="f-policy" title="政策方向：股票属于人工整理的政策方向清单（十五五规划建议、政府工作报告点名的产业，见 screener/policy_themes.json）里的板块；板块走强 = 该板块近 20 日涨幅高于大盘基准且近 5 日主力净流入为正。清单只有今天的版本，无法严格回测，只用于筛选"><option value="all">政策不限</option><option value="in">属于政策方向</option><option value="strong">政策方向且板块走强</option></select>
     <label style="font-size:12.5px"><input type="checkbox" id="f-stop" checked> 剔除已跌破止损</label>
     <label style="font-size:12.5px"><input type="checkbox" id="f-reliable"> 只看回测验证有效</label>
+    <label style="font-size:12.5px" title="筹码峰突破、假跌破回升信号日或之前 10 个交易日内突破过箱体上沿。回测：有箱体确认的信号超额明显更高"><input type="checkbox" id="f-box"> 只看箱体确认</label>
   </div>
 
   <div class="two" id="two">
@@ -136,10 +137,10 @@ footer{margin-top:18px;font-size:12px}
     <div class="sub" id="bt-sub" style="font-size:12px"></div>
     <div class="tbl" style="margin-top:10px"><table class="num" id="bt"><thead><tr>
       <th class="l">方法</th><th>结论</th><th>交易笔数</th><th>胜率</th><th>平均收益</th><th>盈亏比</th><th>平均持有</th>
-      <th>超额（剔除大盘）</th><th>2025 超额</th><th>2026 超额</th><th>大盘在20日线上时 2025 / 2026</th></tr></thead><tbody></tbody></table></div>
+      <th>超额（剔除大盘）</th><th>2025 超额</th><th>2026 超额</th><th>大盘在20日线上时 2025 / 2026</th><th>有箱体确认时 胜率 / 超额</th></tr></thead><tbody></tbody></table></div>
   </div>
   <div class="card">
-    <h2 style="font-size:16px;margin:0 0 8px">8 种方法的规则</h2>
+    <h2 style="font-size:16px;margin:0 0 8px">4 种方法的规则 + 箱体确认</h2>
     <div class="methods" id="mdesc"></div>
   </div>
   <footer>数据：5 年日K来自 Yahoo Finance（连不上时自动改用腾讯前复权日K）+ 腾讯实时行情补齐当日；每次扫描自动存入本地数据库。筹码分布用换手率衰减的移动成本模型计算，已与同花顺的筹码集中度核对，误差在 0.5 个百分点以内。
@@ -153,22 +154,27 @@ const fmt = (x, d=2) => x == null || isNaN(x) ? "—" : Number(x).toFixed(d);
 const pct = (x, d=1) => x == null ? "—" : `<span class="${x>=0?'pos':'neg'}">${x>0?'+':''}${fmt(x,d)}%</span>`;
 const METHODS = {
   "筹码峰突破": {rules:["突破前筹码单峰、90%/70% 集中度都 <10%（相对集中可放宽到 15%）","当天成交量 ≥ 前一日 2 倍","收盘价高于筹码峰价格；处于低位（近 250 日区间 75% 以下，且不高于 120 日最低价 1.35 倍）","买点：等回踩到信号日收盘价附近；卖点：连板后炸板走"]},
-  "二次涨停": {rules:["涨停 → 洗盘（1 天到 40 个交易日）→ 第二个涨停","第二板收盘不高于第一板 10%（创业板/科创板 20%）","此前筹码峰突破过，或当天筹码单峰密集","次日高开不超过 5% 买入；不涨停即卖，持股 ≤5 天；跌破两根涨停K线最低价止损"]},
-  "看涨吞没": {rules:["大阴线跌幅 ≥4%，次日大阳线涨幅 ≥4%，阳线实体包住阴线实体","阳线成交量大于阴线","筹码单峰密集或此前筹码峰突破","阳线尾盘买入；两根K线实体最低点止损"]},
+  "假跌破回升": {rules:["自前高回撤 ≥28%，底部至少来回震荡一次（前低之后反弹 ≥12%）","跌破前低（K线实体最低，不看影线），之后收盘翻回前低（颈线）→ 进入观察名单","2026-11 改进：翻回当天买入两年都没有超额；改为翻回后 60 个交易日内收盘突破上颈线当天买入，期间跌破颈线则作废","止损：收盘跌回上颈线下方 5%；止盈：等幅 = 上颈线 − 最低价，突破某一档后又跌破即止盈","回测：只在沪深300 站上 20 日线时两年都跑赢大盘（2025 +1.62%、2026 +0.62%）；再叠加箱体确认，超额 +2.14%"]},
+  "底部反转": {rules:["v3 起由“底部三K反转”和“三波下跌反弹”合并而成，两种止跌形态任一出现即发信号，详情里会写是哪一种",
+    "三K反转：中大阴线（跌幅 ≥3%）→ 跳空低开的小K线/十字星（实体 ≤1.5%）→ 中大阳线（涨幅 ≥3%）收复阴线实体一半以上，出现在近 60 日最低位；星线最低点止损，盈利 10% 后回到成本出局，最多 20 天",
+    "三波下跌：跌破平台后三个依次更低的低点，十字星止跌后阳线（涨幅 ≥2%）买入；+10% 止盈、跌破最低点止损、最多 10 天",
+    "回测：两种形态分开看都只有一年跑赢大盘，合并后 2025、2026 两年都跑赢；这类抄底形态不需要大盘在 20 日线上"]},
   "涨停换筹": {rules:["当天涨停（一字、T字、普通都算）","当天出现全新的最长筹码线，位置在涨停价附近","成交量明显放大（≥ 前 5 日均量 1.25 倍）","次日高开不超过 5% 买入；哪天不涨停哪天卖，最多 3–4 天；跌破 20 日线或两天不涨止损"]},
-  "假跌破回升": {rules:["自前高回撤 ≥28%，底部至少来回震荡一次（前低之后反弹 ≥12%）","跌破前低（K线实体最低，不看影线），之后收盘翻回前低（颈线）→ 进入观察名单","2026-11 改进：翻回当天买入两年都没有超额；改为翻回后 60 个交易日内收盘突破上颈线当天买入，期间跌破颈线则作废","止损：收盘跌回上颈线下方 5%；止盈：等幅 = 上颈线 − 最低价，突破某一档后又跌破即止盈","回测：只在沪深300 站上 20 日线时两年都跑赢大盘（2025 +1.65%、2026 +1.20%）"]},
-  "箱体突破": {rules:["20 日（小周期）或 60 日（大周期）横盘，实体高点至少 3 次冲到同一上沿未破","第 4 次及以后收盘突破上沿当天买入","区间振幅不超过 25%/35%（排除单边下跌后的反抽）","回测用 跌破上沿 3% 止损、盈利 10% 后回到成本出局、最多 20 天"]},
-  "底部三K反转": {rules:["中大阴线（跌幅 ≥3%）","次日跳空低开的小阴/小阳线或十字星（实体 ≤1.5%）","再接中大阳线（涨幅 ≥3%），收复阴线实体一半以上","出现在近 60 日最低位。回测：星线最低点止损、盈利 10% 后回到成本出局、最多 20 天"]},
-  "三波下跌反弹": {rules:["跌破平台后三波下跌（三个依次更低的低点）","十字星/小实体止跌，位于近 60 日最低附近","次日阳线（涨幅 ≥2%）买入","定位为小波段反弹：+10% 止盈、跌破最低点止损、最多 10 天"]},
 };
-const COLORS = {"筹码峰突破": "#5B8DEF", "箱体突破": "#3CC48A", "假跌破回升": "#F08A3C", "底部三K反转": "#E8B931", "涨停换筹": "#A178F0",
-                "三波下跌反弹": "#4FC3D9", "二次涨停": "#E8607A", "看涨吞没": "#9AA5B1"};
+const COLORS = {"筹码峰突破": "#5B8DEF", "假跌破回升": "#F08A3C", "底部反转": "#E8B931", "涨停换筹": "#A178F0"};
+const BOX_RULES = ["v3 起“箱体突破”不再单独出信号：单独买入时剔除大盘后基本没有超额，但和突破类方法同时出现时超额明显提高",
+  "判定：信号日或之前 10 个交易日内，股票收盘突破了 20 日（小周期）或 60 日（大周期）箱体上沿，且上沿此前至少被冲击 3 次未破、区间振幅不超过 25%/35%",
+  "只对筹码峰突破、假跌破回升生效：命中后评分 +10，列表显示“箱体确认”标记，买卖点仍按原方法。对涨停换筹、底部反转回测没有增益，所以不加分（见上方回测表最后一列）",
+  "勾选上方“只看箱体确认”即可只看这类信号"];
 let data = null, sel = new Set(Object.keys(METHODS)), selId = null;
 const sid = s => s.code + s.method + s.date;
 function vclass(v){ return !v ? "verdict-mid" : v.startsWith("有效") ? "verdict-good" : v === "不稳定" ? "verdict-mid" : "verdict-bad"; }
 const verdict = m => data?.backtest?.alpha?.[m]?.verdict || "";
 const yr = (a, y) => a && a.years && a.years[y] ? pct(a.years[y].mean, 2) + `<span class="note"> n=${a.years[y].n}</span>` : "—";
 
+const bx = a => { const b = a?.box?.["有箱体确认"], g = a?.box?.["有箱体确认·大盘在20日线上"];
+  if (!b || b.all.n < 30) return `<span class="note">样本不足</span>`;
+  return `${fmt(b.win,1)}% / ${pct(b.all.mean,2)}<span class="note"> n=${b.all.n}</span>` + (g && g.all.n >= 30 ? `<br><span class="note">+大盘 </span>${fmt(g.win,1)}% / ${pct(g.all.mean,2)}<span class="note"> n=${g.all.n}</span>` : `<br><span class="note">不加分</span>`); };
 function renderBT(){
   const bt = data?.backtest, tb = $("#bt tbody");
   if (!bt){ tb.innerHTML = `<tr><td colspan="12" class="empty">还没有回测结果。</td></tr>`; return; }
@@ -179,7 +185,7 @@ function renderBT(){
     const g = a?.gated ? `${yr(a.gated, "2025")} / ${yr(a.gated, "2026")}` : `<span class="note">—</span>`;
     return `<tr><td class="l">${esc(k)}</td><td><span class="pill ${vclass(a?.verdict)}">${esc(v)}</span></td><td>${m.n||0}</td>
       <td>${m.n? fmt(m.win,1)+"%":"—"}</td><td>${m.n? pct(m.mean,2):"—"}</td><td>${fmt(m.payoff,2)}</td><td>${m.n? fmt(m.hold,1)+" 天":"—"}</td>
-      <td>${a? pct(a.all.mean,2):"—"}</td><td>${yr(a,"2025")}</td><td>${yr(a,"2026")}</td><td>${g}</td></tr>`;
+      <td>${a? pct(a.all.mean,2):"—"}</td><td>${yr(a,"2025")}</td><td>${yr(a,"2026")}</td><td>${g}</td><td>${bx(a)}</td></tr>`;
   }).join("");
 }
 
@@ -203,6 +209,7 @@ function rows() {
   r = r.filter(s => trendOK(s) && flowOK(s) && policyOK(s));
   if ($("#f-stop").checked) r = r.filter(s => !s.below_stop);
   if ($("#f-reliable").checked) r = r.filter(s => s.validated);
+  if ($("#f-box").checked) r = r.filter(s => s.box);
   return r;
 }
 const trendOK = s => $("#f-trend").value === "all" || !!(s.trend && s.trend.ok);
@@ -213,6 +220,7 @@ const policyOK = s => { const v = $("#f-policy").value, g = (s.policy || {}).gra
 const PCOL = {"政策·走强": "#E0559B", "政策": "#B07CD8"};
 const pbadge = p => p ? `<span class="bdg" style="border-color:${PCOL[p.grade]};color:${PCOL[p.grade]}" title="${esc(p.why.join("；"))}">${p.grade === "政策·走强" ? "政策·走强" : "政策方向"}</span>` : "";
 const LCOL = {"流入强": "var(--good)", "流入": "#5B8DEF", "流出": "var(--bad)"};
+const bbadge = b => b ? `<span class="bdg" style="border-color:#3CC48A;color:#3CC48A" title="${esc(b.date + " 收盘突破箱体上沿 " + b.ceiling)}">箱体确认</span>` : "";
 const tbadge = t => t && t.ok ? `<span class="bdg" style="border-color:var(--gold);color:var(--gold)" title="${esc(t.why.join("；"))}">上升通道</span>` : "";
 const lbadge = f => f ? `<span class="bdg" style="border-color:${LCOL[f.grade]};color:${LCOL[f.grade]}" title="${esc(f.why.join("；"))}">主力${f.grade}</span>` : "";
 const yiF = x => x == null ? "—" : (x >= 0 ? "+" : "") + x.toFixed(2);
@@ -228,7 +236,7 @@ function renderRes(){
     return `<tr class="r ${sid(s) === selId ? "sel" : ""} ${s.validated ? "ok" : ""}" data-id="${esc(sid(s))}" style="--c:${c}">
       <td class="l">${FAV.btn({source: "screener", market: "cn", date: s.date, code: s.code, name: s.name, method: s.method, price: s.close})}</td>
       <td class="l" style="color:${s.days_ago ? "var(--ink2)" : "var(--ink)"}">${s.date.slice(5)}</td>
-      <td class="l"><b style="font-family:var(--f-body);font-size:13.5px">${esc(s.name)}</b> <span class="dim" style="font-size:10px">${esc(s.code)}</span> ${fbadge(s.fund)}${tbadge(s.trend)}${lbadge(s.flow)}${pbadge(s.policy)}</td>
+      <td class="l"><b style="font-family:var(--f-body);font-size:13.5px">${esc(s.name)}</b> <span class="dim" style="font-size:10px">${esc(s.code)}</span> ${bbadge(s.box)}${fbadge(s.fund)}${tbadge(s.trend)}${lbadge(s.flow)}${pbadge(s.policy)}</td>
       <td class="l"><b style="font-family:var(--f-body);color:${c}">${esc(s.method)}</b>${s.validated ? ' <b style="color:var(--good)">✓</b>' : ""}</td>
       <td><b style="color:${s.score >= 80 ? "var(--gold)" : "var(--ink)"}">${Math.round(s.score)}</b></td><td>${fmt(s.close)}</td><td>${pct(s.pct, 2)}</td>
       <td>${s.days_ago ? pct(s.chg_since, 1) : "—"}</td><td style="color:${s.below_stop ? "var(--bad)" : "var(--ink2)"}">${fmt(s.stop)}</td>
@@ -267,7 +275,8 @@ function renderDetail() {
 $("#res").onclick = e => { const tr = e.target.closest("tr.r"); if (tr && !e.target.closest(".star")) { selId = tr.dataset.id; renderRes(); } };
 function renderDesc(){
   $("#mdesc").innerHTML = Object.entries(METHODS).map(([k, m]) => `<div class="m"><h3 style="color:${COLORS[k]}">${esc(k)}</h3>
-    <ul>${m.rules.map(r => `<li>${esc(r)}</li>`).join("")}</ul></div>`).join("");
+    <ul>${m.rules.map(r => `<li>${esc(r)}</li>`).join("")}</ul></div>`).join("")
+    + `<div class="m"><h3 style="color:#3CC48A">箱体确认（加分项）</h3><ul>${BOX_RULES.map(r => `<li>${esc(r)}</li>`).join("")}</ul></div>`;
 }
 function renderStatus(){
   if (!data) { $("#f-txt").textContent = "没有数据"; $("#f-txt").style.color = $("#f-dot").style.background = "var(--bad)"; return; }
@@ -281,7 +290,7 @@ function renderStatus(){
   $("#s-qt").textContent = data.quote_time || "—"; $("#s-gen").textContent = data.generated.slice(11, 19);
   $("#s-today").textContent = `${data.count} 条（近 ${data.days} 日）`;
   const r = data.regime;
-  if (r) { $("#regime").textContent = r.above_ma20 ? "大盘（沪深300）在 20 日线上：筹码峰突破、箱体突破、假跌破回升为回测有效组合" : "大盘（沪深300）在 20 日线下：回测显示各方法此时普遍跑输大盘，谨慎";
+  if (r) { $("#regime").textContent = r.above_ma20 ? "大盘（沪深300）在 20 日线上：筹码峰突破、假跌破回升为回测有效组合" : "大盘（沪深300）在 20 日线下：回测显示各方法此时普遍跑输大盘，谨慎";
            $("#regime").style.color = r.above_ma20 ? "var(--good)" : "var(--warn)"; }
   renderStrong();
   const ws = data.watch || []; $("#w-n").textContent = ws.length; $("#w-n2").textContent = ws.length;
@@ -328,13 +337,13 @@ $("#f-watch").onclick = () => panel("watch");
 $("#f-strongbtn").onclick = () => panel("strong");
 $("#s-all3").onclick = () => { $("#f-fund").value = "good"; $("#f-flow").value = "in"; $("#f-policy").value = "strong"; renderChips(); renderRes(); renderStrong(); save(); };
 function save(){ try{ localStorage.setItem("scr-filters", JSON.stringify({sel:[...sel], known:Object.keys(METHODS), days:$("#f-days").value, score:$("#f-score").value,
-  fund:$("#f-fund").value, trend:$("#f-trend").value, flow:$("#f-flow").value, policy:$("#f-policy").value, stop:$("#f-stop").checked, rel:$("#f-reliable").checked})); }catch(e){} }
+  fund:$("#f-fund").value, trend:$("#f-trend").value, flow:$("#f-flow").value, policy:$("#f-policy").value, stop:$("#f-stop").checked, rel:$("#f-reliable").checked, box:$("#f-box").checked})); }catch(e){} }
 function restore(){ try{ const f = JSON.parse(localStorage.getItem("scr-filters")||"null"); if(!f) return;
   const known = new Set(f.known || []);
   sel = new Set([...f.sel.filter(x => METHODS[x]), ...Object.keys(METHODS).filter(x => !known.has(x))]); $("#f-days").value = f.days; $("#f-score").value = f.score;
-  $("#f-fund").value = f.fund || (f.loss ? "nobad" : "all"); $("#f-trend").value = f.trend || "all"; $("#f-flow").value = f.flow || "all"; $("#f-policy").value = f.policy || "all"; $("#f-stop").checked = f.stop; $("#f-reliable").checked = f.rel; }catch(e){} }
+  $("#f-fund").value = f.fund || (f.loss ? "nobad" : "all"); $("#f-trend").value = f.trend || "all"; $("#f-flow").value = f.flow || "all"; $("#f-policy").value = f.policy || "all"; $("#f-stop").checked = f.stop; $("#f-reliable").checked = f.rel; $("#f-box").checked = !!f.box; }catch(e){} }
 
-["#f-days","#f-score","#f-fund","#f-trend","#f-flow","#f-policy","#f-stop","#f-reliable"].forEach(id => $(id).addEventListener("change", () => { renderChips(); renderRes(); if (data) renderStrong(); save(); }));
+["#f-days","#f-score","#f-fund","#f-trend","#f-flow","#f-policy","#f-stop","#f-reliable","#f-box"].forEach(id => $(id).addEventListener("change", () => { renderChips(); renderRes(); if (data) renderStrong(); save(); }));
 function tick() { $("#s-clock").textContent = bjNow("time"); const d = bjNow(); $("#s-clock2").textContent = "北京时间 · " + d + " " + ["星期日","星期一","星期二","星期三","星期四","星期五","星期六"][new Date(d + "T00:00:00").getDay()]; }
 setInterval(tick, 1000); tick();
 restore(); renderDesc(); FAV.load().then(load);

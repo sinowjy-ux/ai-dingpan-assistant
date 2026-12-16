@@ -171,13 +171,12 @@ const num = (x, d=2) => x == null || isNaN(x) ? "—" : Number(x).toFixed(d);
 const pc = (x, d=2) => x == null ? "—" : `<span class="${x >= 0 ? 'up' : 'dn'}">${x > 0 ? '+' : ''}${num(x, d)}%</span>`;
 const yi = x => x == null ? "—" : `<span class="${x >= 0 ? 'up' : 'dn'}">${x >= 0 ? "+" : ""}${x.toFixed(2)}</span>`;
 const api = async p => { const r = await fetch(p, {cache: "no-store"}); const d = await r.json(); if (!r.ok) throw new Error(d.error || r.statusText); return d; };
-const COLORS = {"筹码峰突破": "#5B8DEF", "箱体突破": "#3CC48A", "假跌破回升": "#F08A3C", "底部三K反转": "#E8B931", "涨停换筹": "#A178F0",
-                "三波下跌反弹": "#4FC3D9", "二次涨停": "#E8607A", "看涨吞没": "#9AA5B1"};
+const COLORS = {"筹码峰突破": "#5B8DEF", "假跌破回升": "#F08A3C", "底部反转": "#E8B931", "涨停换筹": "#A178F0"};
 const FCOL = {"优": "var(--good)", "良": "#5B8DEF", "中": "var(--ink2)", "差": "var(--bad)"};
 const LCOL = {"流入强": "var(--good)", "流入": "#5B8DEF", "流出": "var(--bad)"};
 const PCOL = {"政策·走强": "#E0559B", "政策": "#B07CD8"};
 const bdg = (t, c) => `<span class="bdg" style="border-color:${c};color:${c}">${esc(t)}</span>`;
-const tags = s => [s.fund && bdg("业绩" + s.fund.grade, FCOL[s.fund.grade]), s.trend && s.trend.ok && bdg("通道", "var(--gold)"),
+const tags = s => [s.box && bdg("箱体确认", "#3CC48A"), s.fund && bdg("业绩" + s.fund.grade, FCOL[s.fund.grade]), s.trend && s.trend.ok && bdg("通道", "var(--gold)"),
   s.flow && bdg(s.flow.grade, LCOL[s.flow.grade]), s.policy && bdg(s.policy.grade === "政策·走强" ? "政策·走强" : "政策", PCOL[s.policy.grade])].filter(Boolean).join("");
 let data = null, sel = new Set(Object.keys(COLORS)), selId = null;
 const sid = s => s.code + s.method + s.date;
@@ -278,7 +277,7 @@ async function loadData(){
     $("#dt").innerHTML = `数据日期 ${esc(data.data_date)}<br>行情 ${esc(data.quote_time || "—")}`;
     const r = data.regime;
     $("#p-regime").innerHTML = r ? `<div class="warn" style="border-color:${r.above_ma20 ? "var(--good)" : "var(--warn)"}">${r.above_ma20
-      ? "大盘（沪深300）在 20 日线上：筹码峰突破、箱体突破、假跌破回升为回测有效组合" : "大盘（沪深300）在 20 日线下：回测显示各方法此时普遍没有超额，谨慎"}</div>` : "";
+      ? "大盘（沪深300）在 20 日线上：筹码峰突破、假跌破回升为回测有效组合" : "大盘（沪深300）在 20 日线下：回测显示各方法此时普遍没有超额，谨慎"}</div>` : "";
   }
   renderChips(); renderRes(); renderStrong();
 }
@@ -322,11 +321,12 @@ async function loadFavs(){
 }
 
 /* ---------- 设置保存 ---------- */
-function save(){ try{ localStorage.setItem(ST, JSON.stringify({sel: [...sel], tab: ($$("aside button.nv.on")[0] || {}).dataset?.p,
+function save(){ try{ localStorage.setItem(ST, JSON.stringify({sel: [...sel], known: Object.keys(COLORS), tab: ($$("aside button.nv.on")[0] || {}).dataset?.p,
   f: Object.fromEntries(["f-days", "f-fund", "f-trend", "f-flow", "f-policy", "s-fund", "s-flow", "s-policy"].map(i => [i, $("#" + i).value])),
   stop: $("#f-stop").checked, rel: $("#f-rel").checked})); }catch(e){} }
 function restore(){ try{ const o = JSON.parse(localStorage.getItem(ST) || "null"); if (!o) return null;
-  sel = new Set((o.sel || []).filter(x => COLORS[x])); if (!sel.size) sel = new Set(Object.keys(COLORS));
+  const known = new Set(o.known || []);   // 新版本新增的方法默认选中
+  sel = new Set([...(o.sel || []).filter(x => COLORS[x]), ...Object.keys(COLORS).filter(x => !known.has(x))]); if (!sel.size) sel = new Set(Object.keys(COLORS));
   Object.entries(o.f || {}).forEach(([i, v]) => { const e = $("#" + i); if (e && [...e.options].some(x => x.value === v)) e.value = v; });
   $("#f-stop").checked = o.stop !== false; $("#f-rel").checked = !!o.rel; return o.tab; }catch(e){ return null; } }
 

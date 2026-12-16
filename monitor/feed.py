@@ -69,18 +69,41 @@ def _num(x):
         return 0.0
 
 
-def us_list():
-    """Nasdaq 官网全美股名单（NASDAQ/NYSE/AMEX），每天缓存一次。"""
+US_FALLBACK = os.path.join(HERE, "us_list_fallback.json.gz")   # 随安装包发布的美股名单（Nasdaq 连不上时用）
+
+
+def us_list(log=None):
+    """Nasdaq 官网全美股名单（NASDAQ/NYSE/AMEX），每天缓存一次。
+    国内网络经常连不上 api.nasdaq.com：最多等约 30 秒，失败就依次改用最近一次缓存的名单、安装包自带的名单，
+    不再卡住（v1.0.0-beta.2 的 Windows 版在这里等 2 分钟后报错，美股页面一直停在下载提示上）。
+    名单只用来确定股票池；行情、分时、日K都来自腾讯，国内可以正常访问。"""
     path = os.path.join(CACHE, "us_list_%s.json" % time.strftime("%Y%m%d"))
     if os.path.exists(path):
         return json.load(open(path, encoding="utf-8"))
-    txt = _get("https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=10000&download=true", timeout=40)
-    rows = json.loads(txt)["data"]["rows"]
-    json.dump(rows, open(path, "w", encoding="utf-8"))
-    return rows
+    txt = _get("https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=10000&download=true", timeout=12, tries=2)
+    try:
+        rows = json.loads(txt)["data"]["rows"] if txt else None
+    except (ValueError, KeyError, TypeError):
+        rows = None
+    if rows:
+        json.dump(rows, open(path, "w", encoding="utf-8"))
+        return rows
+    old = sorted(f for f in os.listdir(CACHE) if f.startswith("us_list_") and f.endswith(".json"))
+    for f in reversed(old):
+        try:
+            rows = json.load(open(os.path.join(CACHE, f), encoding="utf-8"))
+            if rows:
+                log and log("连不上 Nasdaq 官网，改用 %s 缓存的美股名单" % f[8:16])
+                return rows
+        except (OSError, ValueError):
+            continue
+    with gzip.open(US_FALLBACK, "rt", encoding="utf-8") as fh:
+        d = json.load(fh)
+    log and log("连不上 Nasdaq 官网，改用安装包自带的美股名单（%s）" % d.get("date", ""))
+    return d["rows"]
 
 
-def universe(market="cn", n=1500):
+def universe(market="cn", n=1500, log=None):
     """按成交额从大到小取前 n 只；n=0 为全市场。
     A股：本地日K近 20 日平均成交额（排除北交所、ST、退市）。
     美股：Nasdaq 名单的最近一日成交额（价×量），排除股价 < 1 美元、无市值、带 ^ / 的特殊证券。"""
@@ -99,7 +122,7 @@ def universe(market="cn", n=1500):
             out = [((x.get("price") or 0) * (x.get("volume") or 0), c, x.get("name") or c) for c, x in q.items()
                    if x.get("price") and x.get("volume")]
     else:
-        for r in us_list():
+        for r in us_list(log):
             s, px = r["symbol"].strip(), _num(r["lastsale"])
             if not s or any(c in s for c in "^/ ") or px < 1 or _num(r["marketCap"]) <= 0:
                 continue
@@ -210,7 +233,7 @@ def snap_paths(market, n, date):
 def build_snapshot(market="cn", n=1500, workers=24, log=print):
     """下载股票池全部近 5 日分时（美股另加 70 日日K），存成矩阵快照。"""
     t0 = time.time()
-    uni = universe(market, n)
+    uni = universe(market, n, log=log)
     idx = index_code(market)
     codes = [idx] + [u["code"] for u in uni]
     log("%s %s：股票池 %d 只，开始下载分时%s" % (S.MARKETS[market]["name"], size_label(n), len(uni),

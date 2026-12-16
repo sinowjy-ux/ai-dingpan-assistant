@@ -28,9 +28,12 @@ struct ScrSignal: Codable, Identifiable, Hashable {
     let trend: ScrTrend?
     let flow: ScrFlow?
     let policy: ScrPolicy?
+    let box: ScrBox?
     var id: String { code + method + date }
 }
 
+/// 箱体确认（engine.box_confirm）：信号日或之前 10 个交易日内突破箱体上沿
+struct ScrBox: Codable, Hashable { let date: String; let ceiling: Double }
 /// 右侧上升通道（screener/strength.py）
 struct ScrTrend: Codable, Hashable { let ok: Bool; let why: [String]; let r20: Double?; let r60: Double?; let to_high: Double? }
 /// 主力资金（亿元）：流入强 / 流入 / 流出
@@ -115,9 +118,10 @@ struct ScrWatch: Codable, Identifiable, Hashable {
 
 struct ScanStatus: Codable { let running: Bool; let started: String?; let exit: Int?; let log: String }
 
-let SCR_METHODS = ["筹码峰突破", "箱体突破", "假跌破回升", "底部三K反转", "涨停换筹", "三波下跌反弹", "二次涨停", "看涨吞没"]
-let SCR_COLORS: [String: String] = ["筹码峰突破": "#5B8DEF", "箱体突破": "#3CC48A", "假跌破回升": "#F08A3C", "底部三K反转": "#E8B931",
-                                    "涨停换筹": "#A178F0", "三波下跌反弹": "#4FC3D9", "二次涨停": "#E8607A", "看涨吞没": "#9AA5B1"]
+let SCR_METHODS = ["筹码峰突破", "假跌破回升", "底部反转", "涨停换筹"]
+let SCR_COLORS: [String: String] = ["筹码峰突破": "#5B8DEF", "假跌破回升": "#F08A3C", "涨停换筹": "#A178F0", "底部反转": "#E8B931",
+                                    // v2 及以前的方法（历史记录里还会出现）
+                                    "箱体突破": "#3CC48A", "底部三K反转": "#E8B931", "三波下跌反弹": "#4FC3D9", "二次涨停": "#E8607A", "看涨吞没": "#9AA5B1"]
 
 func beijingNow() -> Date { Date() }
 func beijingString(_ fmt: String) -> String {
@@ -275,7 +279,7 @@ struct ScrHeader: View {
                     HStack(spacing: 6) {
                         Circle().fill(fc).frame(width: 7, height: 7)
                         Text(fl).font(.system(size: 13, weight: .semibold)).foregroundColor(fc)
-                        Text("· 8 种K线与筹码形态，每天收盘或盘中扫描").font(.system(size: 12)).foregroundColor(Theme.dim)
+                        Text("· 4 种K线与筹码形态 + 箱体确认，每天收盘或盘中扫描").font(.system(size: 12)).foregroundColor(Theme.dim)
                     }
                 }
                 Spacer()
@@ -304,7 +308,7 @@ struct ScrHeader: View {
                 Toggle("A股交易时段每 10 分钟自动更新", isOn: $m.autoRefresh).toggleStyle(.checkbox)
                 Text("· 每次扫描自动存入数据库").font(.system(size: 11.5)).foregroundColor(Theme.dim)
                 if let reg = m.result?.regime {
-                    Text(reg.above_ma20 ? "大盘（沪深300）在 20 日线上：筹码峰突破、箱体突破为回测有效组合" : "大盘（沪深300）在 20 日线下：回测显示各方法此时普遍跑输大盘，谨慎")
+                    Text(reg.above_ma20 ? "大盘（沪深300）在 20 日线上：筹码峰突破、假跌破回升为回测有效组合" : "大盘（沪深300）在 20 日线下：回测显示各方法此时普遍跑输大盘，谨慎")
                         .font(.system(size: 11.5, weight: .medium)).foregroundColor(reg.above_ma20 ? Theme.green : Theme.yellow).lineLimit(1)
                 }
                 Spacer()
@@ -581,6 +585,7 @@ struct ScrRow: View {
                 HStack(spacing: 5) {
                     Text(sig.name).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
                     Text(sig.code).font(monoF(10)).foregroundColor(Theme.dim)
+                    if let b = sig.box { TagBadge(text: "箱体", color: Color(hex: "#3CC48A"), tip: "\(b.date) 收盘突破箱体上沿 \(String(format: "%.2f", b.ceiling))") }
                     FundBadge(f: sig.fund)
                     if sig.trend?.ok == true { TagBadge(text: "通道", color: Theme.gold, tip: sig.trend!.why.joined(separator: "；")) }
                     if let f = sig.flow { TagBadge(text: f.grade, color: SCR_FLOW_COLORS[f.grade] ?? Theme.dim, tip: f.why.joined(separator: "；")) }

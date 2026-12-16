@@ -107,8 +107,11 @@
 .srow{display:grid;grid-template-columns:40px 14px 1fr 34px;gap:6px;font-size:11.5px;padding:3px 4px;border-radius:5px;cursor:pointer}
 .srow.rej{color:var(--faint)} .srow.rej .n{text-decoration:line-through}
 .srow.hit{background:rgba(245,196,81,.08)}
-.prompt{position:fixed;inset:0;display:grid;place-items:center;background:rgba(5,8,12,.55);z-index:20}
-.prompt .box{background:var(--panel);border:1.5px solid var(--good);border-radius:16px;padding:26px 30px;max-width:520px;text-align:center}
+/* 下载提示：只占中间一块，不再盖住整个页面（beta.2 的全屏遮罩挡住了市场切换和导航，美股下载失败时整个页面点不动） */
+.prompt{position:fixed;inset:0;display:grid;place-items:center;z-index:20;pointer-events:none}
+.prompt .box{pointer-events:auto;position:relative;background:var(--panel);border:1.5px solid var(--good);border-radius:16px;padding:26px 30px;max-width:520px;text-align:center;box-shadow:0 18px 60px rgba(0,0,0,.55)}
+.prompt .box.bad{border-color:var(--bad)}
+.prompt .x{position:absolute;top:8px;right:12px;border:0;background:none;color:var(--ink2);font-size:20px;cursor:pointer}
 .prompt pre{text-align:left;font:11px var(--f-num);color:var(--ink2);background:var(--term);border-radius:6px;padding:6px 8px;max-height:110px;overflow:auto}
 .foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:11px;color:var(--faint)}
 .foot .w{border:1px solid rgba(232,185,49,.8);color:var(--warn);border-radius:6px;padding:2px 10px;font-weight:600}
@@ -189,11 +192,13 @@
   </div>
   <div class="foot"><span class="w">规则化策略输出 · 真实行情 · 非投资建议</span><span id="foot-r"></span></div>
 </div>
-<div class="prompt" id="prompt" hidden><div class="box">
+<div class="prompt" id="prompt" hidden><div class="box" id="pr-box">
+  <button class="x" id="pr-x" title="先关掉，之后可以点右上角“更新分时”下载">×</button>
   <div style="color:var(--good);font:700 40px var(--f-num)">&gt;_</div>
   <h2 style="margin:6px 0" id="pr-t">这个组合还没有分时数据</h2>
   <div class="dim" style="font-size:13px" id="pr-s"></div>
   <button class="gbtn" id="pr-go" style="margin-top:14px;font-size:14px;padding:8px 22px">⇩ 开始下载</button>
+  <button class="gbtn" id="pr-back" style="margin-top:14px;font-size:14px;padding:8px 22px;background:var(--panel2);color:var(--ink);border:1px solid var(--line)" hidden>← 切回 A股</button>
   <pre id="pr-log" hidden></pre></div></div>
 <script src="/common.js"></script>
 <script>
@@ -256,8 +261,11 @@ async function loadMeta() {
   $("#l-phase").textContent = `${MK === "us" ? "纽约" : "北京"}时间 ${META.cn_time.slice(11, 16)} · ${ph}`;
   $("#foot-r").textContent = META.dates.length ? `${mi.name} 分时 ${fmtN(META.stocks)} 只 · 更新于 ${META.built} · ${META.dates.slice(-1)[0]}` : "";
   const pr = $("#prompt");      // 下载提示（与 Mac 版一致）
-  pr.hidden = !(mode === "replay" && (!META.dates.length || META.building));
-  $("#pr-t").textContent = META.building ? "正在下载分时数据…" : "这个组合还没有分时数据";
+  const failed = !META.building && META.build_log.some(l => /失败|出错/.test(l));
+  pr.hidden = !(mode === "replay" && (!META.dates.length || META.building)) || PR_CLOSED[MK + NN];
+  $("#pr-box").classList.toggle("bad", failed);
+  $("#pr-t").textContent = META.building ? "正在下载分时数据…" : failed ? "下载没有成功，可以再试一次" : "这个组合还没有分时数据";
+  $("#pr-back").hidden = MK === "cn" || !!META.building;
   $("#pr-s").textContent = `${mi.name} · ${NN === "0" ? "全市场" : "前 " + NN + " 只"}：下载近 5 个交易日的分时（${EST[MK][NN] || ""}），之后就可以选交易日回放。`;
   $("#pr-go").hidden = !!META.building;
   $("#pr-log").hidden = !META.build_log.length;
@@ -265,7 +273,10 @@ async function loadMeta() {
   if (META.building) setTimeout(loadMeta, 2500);
   renderAll();
 }
-$("#pr-go").onclick = $("#r-dl").onclick = async () => { await api("/api/monitor/refresh?" + Q()); loadMeta(); };
+$("#pr-go").onclick = $("#r-dl").onclick = async () => { delete PR_CLOSED[MK + NN]; await api("/api/monitor/refresh?" + Q()); loadMeta(); };
+const PR_CLOSED = {};   // 本次打开页面时手动关掉的下载提示（按 市场+只数）
+$("#pr-x").onclick = () => { PR_CLOSED[MK + NN] = 1; $("#prompt").hidden = true; };
+$("#pr-back").onclick = () => $("#mk button[data-v=cn]").click();
 
 function curT() { return mode === "replay" ? (R ? MINS[Math.min(clockI, MINS.length - 1)] : null) : (LIVE && LIVE.t) || null; }
 function stratStatus(k) {

@@ -16,9 +16,6 @@ P = {
     "low_mult": 1.35,       # 且不高于近 120 日最低价的 1.35 倍（排除已大幅拉升的）
     "lu_main": 0.097,       # 涨停判定：主板涨幅 ≥ 9.7% 且收于最高价
     "lu_gem": 0.197,        # 创业板/科创板 ≥ 19.7%
-    "dbl_window": 40,       # 二次涨停：两个涨停最多相隔 40 个交易日（常见口径：一天到一个月甚至更久）
-    "chip_lookback": 20,    # 二次涨停/看涨吞没：之前 20 个交易日内出现过筹码峰突破即满足“筹码突破之后”
-    "engulf_pct": 0.04,     # 阳包阴：阴线跌幅、阳线涨幅都 ≥ 4%（常见口径）
     "pdf_look": 250,        # 假跌破回升：前低最多回看 250 个交易日
     "pdf_max_days": 120,    # 跌破后最多 120 个交易日内翻回（常见口径：一天到半年都算）
     "pdf_base": 10,         # 前低须是前 10 个交易日以来最低的K线实体（最近一段波段的低点）
@@ -110,7 +107,7 @@ def _sig(ctx, t, method, score, stop, entry_rule, detail):
             "profit": round(s["profit"], 1) if s.get("profit") is not None else None}
 
 
-# ---------- A. 筹码峰突破买入法 ----------
+# ---------- 筹码峰突破买入法 ----------
 def detect_single_peak(ctx, t):
     if t < 60 or t - 1 not in ctx.chip:
         return None
@@ -130,73 +127,13 @@ def detect_single_peak(ctx, t):
                  "倍量 %.1f 倍" % vr, "收盘 %.2f > 筹码峰 %.2f" % (ctx.c[t], pre["peak"]), "低位"])
 
 
-def recent_single_peak(ctx, t, look=None):
-    look = look or P["chip_lookback"]
-    for k in range(t, max(60, t - look) - 1, -1):
-        if k in ctx.chip and k - 1 in ctx.chip and detect_single_peak(ctx, k):
-            return ctx.dates[k]
-    return None
-
-
 def chip_ok_now(ctx, t):
     """“筹码单峰密集”：单峰，且 70% 集中度 <10%、90% 集中度 <20%（形态描述未给数值，取宽松口径）"""
     s = ctx.chip.get(t)
     return bool(s and s["peaks"] == 1 and s["c70"] is not None and s["c70"] < 10 and s["c90"] < 20)
 
 
-# ---------- B. 二次涨停 ----------
-def detect_double_lu(ctx, t):
-    if t < 61 or not ctx.lu[t]:
-        return None
-    lim = limit_pct(ctx.code)
-    for s in range(t - 2, max(0, t - P["dbl_window"]) - 1, -1):
-        if not ctx.lu[s]:
-            continue
-        between = range(s + 1, t)
-        if all(ctx.lu[k] for k in between):  # 连板不算洗盘
-            return None
-        if ctx.c[t] > ctx.c[s] * (1 + lim):  # 第二板收盘不得高于第一板 10%/20%
-            return None
-        sp = recent_single_peak(ctx, t, look=P["chip_lookback"] + (t - s))
-        now = chip_ok_now(ctx, t)
-        if not (sp or now):
-            return None
-        score = 65 + (15 if sp else 0) + (10 if now else 0) + (5 if ctx.v[t] > ctx.v[s] else 0)
-        return _sig(ctx, t, "二次涨停", score, min(ctx.l[s], ctx.l[t]),
-                    "次日高开不超过 5% 买入（平开、低开都可）；炸板/不涨停即卖，持股 ≤5 天",
-                    ["第一板 %s，第二板 %s，中间洗盘 %d 天" % (ctx.dates[s], ctx.dates[t], t - s - 1),
-                     "第二板收盘较第一板 %+.1f%%（上限 %d%%）" % ((ctx.c[t] / ctx.c[s] - 1) * 100, lim * 100),
-                     ("此前筹码峰突破 %s" % sp) if sp else "当日筹码单峰密集"])
-    return None
-
-
-# ---------- C. 看涨吞没组合（阳包阴）----------
-def detect_engulf(ctx, t):
-    if t < 61:
-        return None
-    y, x = t, t - 1
-    e = P["engulf_pct"]
-    if not (ctx.pct[x] <= -e and ctx.c[x] < ctx.o[x]):
-        return None
-    if not (ctx.pct[y] >= e and ctx.c[y] > ctx.o[y]):
-        return None
-    if not (ctx.o[y] <= ctx.c[x] and ctx.c[y] >= ctx.o[x]):  # 阳线实体包住阴线实体
-        return None
-    if ctx.v[y] <= ctx.v[x]:
-        return None
-    sp = recent_single_peak(ctx, t)
-    now = chip_ok_now(ctx, t)
-    if not (sp or now):
-        return None
-    score = 65 + (15 if sp else 0) + (10 if now else 0) + (5 if ctx.lu[y] else 0)
-    return _sig(ctx, t, "看涨吞没", score, min(ctx.o[y], ctx.c[x]),
-                "阳线当日尾盘或次日买入；两根K线实体最低位为止损",
-                ["阴线 %.1f%% + 阳线 %+.1f%%，阳线实体包住阴线" % (ctx.pct[x] * 100, ctx.pct[y] * 100),
-                 "阳线量 / 阴线量 = %.1f" % (ctx.v[y] / ctx.v[x]),
-                 ("此前筹码峰突破 %s" % sp) if sp else "当日筹码单峰密集"])
-
-
-# ---------- D. 涨停换筹 ----------
+# ---------- 涨停换筹 ----------
 def detect_yixiantian(ctx, t):
     if t < 61 or not ctx.lu[t] or t not in ctx.chip or t - 1 not in ctx.chip:
         return None
@@ -217,7 +154,7 @@ def detect_yixiantian(ctx, t):
                  "新出现顶格筹码峰 %.2f（前一日峰 %.2f）" % (pk, pk0)])
 
 
-# ---------- E. 假跌破回升 ----------
+# ---------- 假跌破回升 ----------
 def podifan_setup(ctx, t):
     """在第 t 天检查“跌破前低后首次收盘翻回前低（颈线）”。返回形态要素或 None。"""
     if t < 80 or ctx.c[t] <= ctx.c[t - 1]:
@@ -317,7 +254,7 @@ def podifan_watch(ctx, t):
     return None
 
 
-# ---------- F. 箱体突破 ----------
+# ---------- 箱体突破（现作为“箱体确认”用，不单独出信号）----------
 def _touches(bh, c, lo_i, hi_i, ceiling, tol, pull):
     """平台上沿被“碰而不破”的次数：实体高点接近上沿的局部高点，相邻两次之间要有回落。"""
     idx = []
@@ -358,7 +295,7 @@ def detect_multi_bottom(ctx, t):
     return None
 
 
-# ---------- G. 三波下跌反弹（实验）----------
+# ---------- 三波下跌反弹（并入“底部反转”）----------
 def _zigzag(c, a, b, th):
     """收盘价 zigzag 摆动点（回撤/反弹超过 th 才确认）：[(idx, 'H'/'L')]，最后一个为未确认的当前极值"""
     piv, trend, ext = [], 1, a
@@ -414,7 +351,7 @@ def detect_lingbo(ctx, t):
     return sig
 
 
-# ---------- H. 底部三K反转 ----------
+# ---------- 底部三K反转（并入“底部反转”）----------
 def detect_morning_star(ctx, t):
     if t < 62:
         return None
@@ -434,7 +371,55 @@ def detect_morning_star(ctx, t):
                  "星线最低 %.2f 为近 60 日最低" % ctx.l[b]])
 
 
-DETECTORS = {"筹码峰突破": detect_single_peak, "二次涨停": detect_double_lu,
-             "看涨吞没": detect_engulf, "涨停换筹": detect_yixiantian,
-             "假跌破回升": detect_podifan, "箱体突破": detect_multi_bottom, "三波下跌反弹": detect_lingbo,
-             "底部三K反转": detect_morning_star}
+# ---------- 底部反转（合并：底部三K反转 + 三波下跌反弹）----------
+def detect_bottom(ctx, t):
+    """两种止跌形态合并成一种方法：先看“三K反转”，再看“三波下跌反弹”。sig["form"] 记录是哪一种（卖法不同）。"""
+    for f, form in ((detect_morning_star, "三K反转"), (detect_lingbo, "三波下跌")):
+        sig = f(ctx, t)
+        if sig:
+            sig["method"], sig["form"] = "底部反转", form
+            sig["detail"] = ["形态：" + form] + sig["detail"]
+            return sig
+    return None
+
+
+# ---------- 箱体确认（原“箱体突破”，改为其他方法的加分确认）----------
+BOX_LOOK = 10  # 信号日及之前 10 个交易日内出现过箱体突破，算“箱体确认”
+
+
+def box_at(ctx, t):
+    memo = ctx.__dict__.setdefault("_box", {})
+    if t not in memo:
+        memo[t] = detect_multi_bottom(ctx, t) if t >= 70 else None
+    return memo[t]
+
+
+BOX_METHODS = ("筹码峰突破", "假跌破回升")  # 回测：箱体确认只对这两种突破类方法有增益；对涨停换筹、底部反转没有
+
+
+def box_find(ctx, t):
+    """信号日 t 或之前 BOX_LOOK 个交易日内最近一次箱体突破：(k, 箱体突破信号) 或 None"""
+    for k in range(t, max(69, t - BOX_LOOK) - 1, -1):
+        b = box_at(ctx, k)
+        if b:
+            return k, b
+    return None
+
+
+def box_confirm(ctx, sig):
+    """回测：箱体突破单独买入跑不赢大盘；但筹码峰突破、假跌破回升同时出现箱体突破（信号日或之前 10 天内）时超额明显提高。
+    命中则加 10 分、写入 sig["box"] 和说明；不改变买卖点。返回是否找到箱体突破（不论方法，回测统计用）。"""
+    f = box_find(ctx, sig["t"])
+    sig["box"] = None
+    if f and sig["method"] in BOX_METHODS:
+        k, b = f
+        t = sig["t"]
+        sig["box"] = {"date": ctx.dates[k], "ceiling": b["ceiling"]}
+        sig["score"] = int(min(100, sig["score"] + 10))
+        sig["detail"] = sig["detail"] + ["箱体确认：%s 收盘突破箱体上沿 %.2f%s" % (
+            ctx.dates[k][5:], b["ceiling"], "（当天）" if k == t else "（%d 个交易日前）" % (t - k))]
+    return bool(f)
+
+
+DETECTORS = {"筹码峰突破": detect_single_peak, "假跌破回升": detect_podifan,
+             "底部反转": detect_bottom, "涨停换筹": detect_yixiantian}

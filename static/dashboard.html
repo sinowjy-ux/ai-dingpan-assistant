@@ -145,8 +145,9 @@ body{overflow-x:hidden}
 <script src="/stockcard.js"></script>
 <script>
 const $ = s => document.querySelector(s);
-const COLORS = {"筹码峰突破": "#5B8DEF", "箱体突破": "#3CC48A", "假跌破回升": "#F08A3C", "底部三K反转": "#E8B931", "涨停换筹": "#A178F0",
-                "三波下跌反弹": "#4FC3D9", "二次涨停": "#E8607A", "看涨吞没": "#9AA5B1"};
+const COLORS = {"筹码峰突破": "#5B8DEF", "假跌破回升": "#F08A3C", "涨停换筹": "#A178F0", "底部反转": "#E8B931",
+                // v2 及以前的方法（历史记录里还会出现）
+                "箱体突破": "#3CC48A", "底部三K反转": "#E8B931", "三波下跌反弹": "#4FC3D9", "二次涨停": "#E8607A", "看涨吞没": "#9AA5B1"};
 const N = {cyan: "#22D3EE", violet: "#A78BFA", gold: "#F5C451", green: "#34D399", blue: "#60A5FA", red: "#F87171", pink: "#F472B6"};
 let S = null, DATE = "", SRC = "all", DAY = null;
 const WDN = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];

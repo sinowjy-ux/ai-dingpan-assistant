@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""每日选股：对全市场最新交易日（及最近几日）运行 8 种形态方法，叠加通用过滤，输出 cache/scan_latest.json。
+"""每日选股：对全市场最新交易日（及最近几日）运行 4 种形态方法（+ 箱体确认加分），叠加通用过滤，输出 cache/scan_latest.json。
 用法：python3 scan.py [--no-update] [--days 3]"""
 import json
 import os
@@ -61,6 +61,7 @@ def scan_one(args):
             sig = f(ctx, t)
             if not sig:
                 continue
+            engine.box_confirm(ctx, sig)   # 信号日或之前 10 天内突破过箱体：加 10 分、标“箱体确认”
             pen, flags = risk_flags(ctx, t, q, fg)
             sig["score"] = max(0, sig["score"] - pen)
             sig["flags"] = flags

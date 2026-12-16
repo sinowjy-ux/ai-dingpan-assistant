@@ -2,7 +2,7 @@ import SwiftUI
 
 struct PickView: View {
     @EnvironmentObject var s: PadStore
-    @AppStorage("p_methods") private var methodsRaw = METHOD_ORDER.joined(separator: ",")
+    @AppStorage("p_methods_v3") private var methodsRaw = METHOD_ORDER.joined(separator: ",")
     @AppStorage("p_days") private var days = 0
     @AppStorage("p_fund") private var fund = "all"
     @AppStorage("p_flow") private var flow = "all"
@@ -56,7 +56,7 @@ struct PickView: View {
                 Text("\(sc.data_date ?? "") · 全市场 \(sc.stocks ?? 0) 只 · 扫描于 \(String((sc.generated ?? "").dropFirst(5).prefix(11)))")
                     .font(.caption).foregroundStyle(.secondary)
                 if let r = sc.regime {
-                    Text(r.above_ma20 ? "大盘（沪深300）在 20 日线上：筹码峰突破、箱体突破、假跌破回升为回测有效组合"
+                    Text(r.above_ma20 ? "大盘（沪深300）在 20 日线上：筹码峰突破、假跌破回升为回测有效组合"
                                       : "大盘（沪深300）在 20 日线下：回测显示各方法此时普遍没有超额，谨慎")
                         .font(.callout.weight(.semibold)).foregroundStyle(r.above_ma20 ? PadTheme.good : PadTheme.gold)
                 }

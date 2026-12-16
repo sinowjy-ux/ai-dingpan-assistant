@@ -111,10 +111,9 @@ enum PadTheme {
     static func updown(_ x: Double?) -> Color { (x ?? 0) >= 0 ? up : down }
 }
 
-let METHOD_ORDER = ["筹码峰突破", "箱体突破", "假跌破回升", "底部三K反转", "涨停换筹", "三波下跌反弹", "二次涨停", "看涨吞没"]
-let METHOD_COLORS: [String: Color] = ["筹码峰突破": Color(hex: "#5B8DEF"), "箱体突破": Color(hex: "#3CC48A"), "假跌破回升": Color(hex: "#F08A3C"),
-                                      "底部三K反转": Color(hex: "#E8B931"), "涨停换筹": Color(hex: "#A178F0"), "三波下跌反弹": Color(hex: "#4FC3D9"),
-                                      "二次涨停": Color(hex: "#E8607A"), "看涨吞没": Color(hex: "#9AA5B1")]
+let METHOD_ORDER = ["筹码峰突破", "假跌破回升", "底部反转", "涨停换筹"]
+let METHOD_COLORS: [String: Color] = ["筹码峰突破": Color(hex: "#5B8DEF"), "假跌破回升": Color(hex: "#F08A3C"),
+                                      "涨停换筹": Color(hex: "#A178F0"), "底部反转": Color(hex: "#E8B931")]
 let FUND_COLORS: [String: Color] = ["优": PadTheme.good, "良": PadTheme.blue, "中": .secondary, "差": PadTheme.bad]
 let FLOW_COLORS: [String: Color] = ["流入强": PadTheme.good, "流入": PadTheme.blue, "流出": PadTheme.bad]
 let POLICY_COLORS: [String: Color] = ["政策·走强": Color(hex: "#E0559B"), "政策": Color(hex: "#B07CD8")]

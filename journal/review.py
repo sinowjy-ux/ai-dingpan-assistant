@@ -450,7 +450,7 @@ def compose(r):
     rg = r.get("regime") or {}
     if rg:
         P.append("【环境】沪深300 %s（%s）。" % ("站上 20 日线" if rg["above_ma20"] else "位于 20 日线下方", rg["date"]) +
-                 ("突破类方法（筹码峰突破、箱体突破）回测有效的环境。" if rg["above_ma20"]
+                 ("突破类方法（筹码峰突破、假跌破回升）回测有效的环境。" if rg["above_ma20"]
                   else "回测显示此环境下突破类方法普遍跑输大盘，宜控制仓位、少追高。"))
     y = r.get("yesterday") or {}
     if y.get("methods"):
@@ -471,7 +471,7 @@ def outlook(r):
     if rg and not rg.get("above_ma20"):
         tips.append("沪深300 在 20 日线下：轻仓，突破类信号只观察不追；等指数站回 20 日线再加大仓位。")
     elif rg:
-        tips.append("沪深300 在 20 日线上：筹码峰突破、箱体突破属于回测验证有效的组合，可重点跟踪“已验证”信号。")
+        tips.append("沪深300 在 20 日线上：筹码峰突破、假跌破回升属于回测验证有效的组合，可重点跟踪“已验证”信号。")
     if b.get("count") and b["down"] > b["up"] * 3:
         tips.append("下跌家数是上涨的 %.1f 倍，普跌行情，次日先看能否止跌，不急于抄底。" % (b["down"] / max(1, b["up"])))
     if b.get("zhaban_rate") and b["zhaban_rate"] >= 35:

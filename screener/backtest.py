@@ -42,18 +42,14 @@ def simulate(ctx, sig):
     t, m, n = sig["t"], sig["method"], len(ctx.c)
     if t + 1 >= n:
         return None
-    if m in ("二次涨停", "涨停换筹"):
+    if m == "涨停换筹":
         e = t + 1
         if ctx.o[e] > ctx.c[t] * 1.05:  # 高开超过 5% 不买
             return None
         entry = ctx.o[e]
-        r = _exit_shortterm(ctx, e, entry, sig["stop"], 5 if m == "二次涨停" else 4,
-                            two_day_rule=(m == "涨停换筹"), ma20_stop=(m == "涨停换筹"))
-    elif m == "看涨吞没":
-        e, entry = t, ctx.c[t]  # 阳线尾盘买
-        r = _exit_shortterm(ctx, e, entry, sig["stop"], 5)
-    elif m == "三波下跌反弹":
-        e, entry = t, ctx.c[t]
+        r = _exit_shortterm(ctx, e, entry, sig["stop"], 4, two_day_rule=True, ma20_stop=True)
+    elif m == "底部反转" and sig.get("form") == "三波下跌":
+        e, entry = t, ctx.c[t]  # 企稳阳线当天买；小波段：+10% 止盈、跌破最低点止损、最多 10 天
         r = None
         for k in range(e + 1, min(n, e + 11)):
             if ctx.c[k] < sig["stop"]:
@@ -67,11 +63,10 @@ def simulate(ctx, sig):
             if k <= e:
                 return None
             r = (k, ctx.c[k], "到期")
-    elif m in ("筹码峰突破", "箱体突破", "底部三K反转"):
-        # 等回踩：之后 3 天内回到信号日收盘价即成交
-        if m in ("箱体突破", "底部三K反转"):
-            e, entry = t, ctx.c[t]  # 突破当天买
-        else:
+    elif m in ("筹码峰突破", "底部反转"):
+        if m == "底部反转":
+            e, entry = t, ctx.c[t]  # 三K反转：阳线当天买
+        else:  # 等回踩：之后 3 天内回到信号日收盘价即成交
             e = None
             for k in range(t + 1, min(n, t + 4)):
                 if ctx.l[k] <= ctx.c[t]:
@@ -150,6 +145,7 @@ def run_one(args):
             if not sig:
                 continue
             last[m] = t
+            has_box = engine.box_confirm(ctx, sig)
             hits.append((t, m))
             res = len({mm for tt, mm in hits if t - 10 <= tt <= t})
             sim = simulate(ctx, sig)
@@ -160,7 +156,7 @@ def run_one(args):
             trades.append({"method": m, "code": code, "name": name, "date": sig["date"], "score": sig["score"],
                            "entry_date": ctx.dates[e], "entry": round(ep, 3), "exit_date": ctx.dates[x],
                            "exit": round(xp, 3), "ret": round(ret * 100, 2), "hold": x - e, "reason": why,
-                           "resonance": res})
+                           "resonance": res, "box": has_box, "form": sig.get("form")})
     # 基准：每 5 个交易日随机抽一个买点，持有 3/5/10/20/60 天的收益（代表“不用方法、随便买”）
     for t in idx[::5]:
         for h in (3, 5, 10, 20, 60):
@@ -207,7 +203,7 @@ def summarize(trades, base):
     return {"methods": out, "baseline": bstat, "resonance": reso}
 
 
-TREND_GATED = ("筹码峰突破", "箱体突破", "假跌破回升")  # 样本外检验通过：仅在沪深300 位于 20 日线上方时有效（假跌破回升为突破上颈线买法）
+TREND_GATED = ("筹码峰突破", "假跌破回升")  # 样本外检验通过：仅在沪深300 位于 20 日线上方时有效（假跌破回升为突破上颈线买法）
 
 
 def _ew_index(codes, start):
@@ -254,18 +250,30 @@ def alpha(trades, codes, start):
                 continue
             e = ew(t["entry_date"], t["exit_date"])
             if e is not None:
-                rows.append((t["date"][:4], t["ret"] - e * 100, reg.get(t["date"], False)))
+                rows.append((t["date"][:4], t["ret"] - e * 100, reg.get(t["date"], False), t.get("box", False), t["ret"]))
         if not rows:
             continue
 
         def stat(xs):
             xs = np.array(xs)
             return {"n": int(len(xs)), "mean": round(float(xs.mean()), 2), "beat": round(float((xs > 0).mean() * 100), 1)} if len(xs) else None
-        years = sorted({y for y, _, _ in rows})
-        o = {"all": stat([x for _, x, _ in rows]), "years": {y: stat([x for yy, x, _ in rows if yy == y]) for y in years}}
+
+        def part(f):  # 满足条件 f 的交易：超额（全部 + 分年）+ 胜率、平均收益
+            sub = [r for r in rows if f(r)]
+            if not sub:
+                return None
+            raw = np.array([r[4] for r in sub])
+            return {"all": stat([r[1] for r in sub]), "years": {y: stat([r[1] for r in sub if r[0] == y]) for y in years},
+                    "win": round(float((raw > 0).mean() * 100), 1), "ret": round(float(raw.mean()), 2)}
+        years = sorted({r[0] for r in rows})
+        o = {"all": stat([r[1] for r in rows]), "years": {y: stat([r[1] for r in rows if r[0] == y]) for y in years}}
         if m in TREND_GATED:
-            o["gated"] = {"all": stat([x for _, x, g in rows if g]),
-                          "years": {y: stat([x for yy, x, g in rows if yy == y and g]) for y in years}}
+            o["gated"] = {"all": stat([r[1] for r in rows if r[2]]),
+                          "years": {y: stat([r[1] for r in rows if r[0] == y and r[2]]) for y in years}}
+        # 箱体确认：信号日或之前 10 个交易日内突破过箱体（engine.box_confirm）
+        o["box"] = {"有箱体确认": part(lambda r: r[3]), "无箱体确认": part(lambda r: not r[3])}
+        if m in TREND_GATED:
+            o["box"]["有箱体确认·大盘在20日线上"] = part(lambda r: r[3] and r[2])
         ys = [o["years"][y]["mean"] for y in years if o["years"][y] and o["years"][y]["n"] >= 100]
         gs = [o["gated"]["years"][y]["mean"] for y in years if m in TREND_GATED and o["gated"]["years"][y] and o["gated"]["years"][y]["n"] >= 100]
         if gs and all(x > 0 for x in gs):
@@ -339,6 +347,10 @@ def main(d0="2025-01-01", d1="2099-12-31", workers=None):
     for m, a in summ["alpha"].items():
         print("%-6s 超额 %+.2f%%  %s  %s" % (m, a["all"]["mean"], {y: v["mean"] for y, v in a["years"].items() if v},
                                          a["verdict"]), flush=True)
+        for k, v in a.get("box", {}).items():
+            if v:
+                print("      %-16s n=%-5d 胜率 %.1f%% 均收 %+.2f%% 超额 %+.2f%%  %s" % (
+                    k, v["all"]["n"], v["win"], v["ret"], v["all"]["mean"], {y: x["mean"] for y, x in v["years"].items() if x}), flush=True)
     return summ
 
 
