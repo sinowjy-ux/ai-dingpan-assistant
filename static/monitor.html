@@ -526,6 +526,8 @@ $("#mode").onclick = async e => {
   if (mode === "live") { $("#prompt").hidden = true; liveSince = 0; await pollLive(); liveTimer = setInterval(pollLive, 5000); } else loadMeta();
 };
 
+if (!["cn", "us"].includes(MK)) MK = "cn";   // 本地保存的值无效时回到默认，避免页面空白
+if (![...$("#nn").options].some(o => o.value === NN)) NN = "1500";
 setSeg("#mk", MK); $("#nn").value = NN;
 FAV.load().then(loadMeta).then(() => { renderLog(); renderFactor(); });
 window.addEventListener("resize", () => renderAll());
