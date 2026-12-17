@@ -1,5 +1,5 @@
 #!/bin/zsh
-# 在 Mac 上打发布包：zsh macapp/package_release.sh
+# 在 Mac 上打发布包：zsh macapp/package_release.sh          （加 install：同时装进“应用程序”并打开，不打开 GitHub 网页）
 #
 # 产出（放在桌面“AI盯盘助手_v版本号_发布包”文件夹里）：
 #   GitHub上传/            —— 里面 7 个文件全部拖进 GitHub“新建发行版”网页（脚本最后会自动打开这个网页，说明已填好）
@@ -76,7 +76,12 @@ A="$APP/Contents/Resources/app"
 git -c core.quotepath=off ls-files | grep -vE '^(docs/|macapp/|ipadapp/|README|\.gitignore|\.github/|LICENSE$)' | grep -v '\.gitkeep$' |
 while IFS= read -r f; do mkdir -p "$A/$(dirname "$f")"; cp "$f" "$A/$f"; done
 cp LICENSE "$A/LICENSE.txt"
-mkdir -p "$A/data" "$A/screener/cache/klines"
+mkdir -p "$A/data" "$A/screener/cache/klines" "$A/monitor/cache"
+# 页面引用的脚本和样式加“版本 + 打包时间”参数：升级后浏览器一定重新下载，不会用缓存里的旧文件
+TAG="$VER.$(date +%Y%m%d%H%M%S)"
+for h in "$A"/static/*.html; do
+  perl -pi -e 's#((?:href|src)="/(?:common\.css|theme\.css|common\.js|vendor/echarts\.min\.js))"#$1?v='"$TAG"'"#g' "$h"
+done
 
 xattr -cr "$APP" 2>/dev/null || true
 codesign --force --deep -s - "$APP"
@@ -134,6 +139,19 @@ cp docs/更新日志.md docs/反馈模板.txt "$BD/"
 echo
 echo "完成：$OUT"
 cat "$GH/SHA256SUMS.txt"
+
+# zsh macapp/package_release.sh install：顺便装进“应用程序”并打开（数据在 ~/Library/Application Support/AI盯盘助手，保留不动）
+if [[ "$1" == "install" ]]; then
+  echo "› 安装到“应用程序”"
+  osascript -e 'quit app "AI盯盘助手"' 2>/dev/null || true
+  sleep 1
+  rm -rf "/Applications/AI盯盘助手.app"
+  ditto "$S/AI盯盘助手.app" "/Applications/AI盯盘助手.app"
+  open "/Applications/AI盯盘助手.app"
+  echo "  ✓ 已安装并打开 /Applications/AI盯盘助手.app"
+  open "$OUT"
+  exit 0
+fi
 
 # 打开 GitHub“新建发行版”网页（版本号、标题、预发布已填好），发行版说明复制到剪贴板
 enc() { perl -pe 's/([^A-Za-z0-9\-._~])/sprintf("%%%02X", ord($1))/seg'; }
