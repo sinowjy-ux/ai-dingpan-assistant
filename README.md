@@ -54,9 +54,9 @@
 
 | 下载内容 | 链接 | 提取码 |
 |---|---|---|
-| Mac 版 | https://pan.baidu.com/s/10hFz3eE2Fvq_La_WXDOOdg?pwd=hwuw | `hwuw` |
-| Windows 版 | https://pan.baidu.com/s/1ljPUSIlvaBZ28wWvkxlk5w?pwd=wahy | `wahy` |
-| 整个版本（含两个版本、演示视频、更新日志） | https://pan.baidu.com/s/1yX0XMlEnoHoFDmsa18SDsA?pwd=yzb1 | `yzb1` |
+| Mac 版 | https://pan.baidu.com/s/1rLKvO8LtqxS5MvtY3Hxn6w?pwd=3w7t | `3w7t` |
+| Windows 版 | https://pan.baidu.com/s/1i2ou2uDx6QH8E9XNcZVsbA?pwd=4jvx | `4jvx` |
+| 整个版本（含两个版本、演示视频、更新日志） | https://pan.baidu.com/s/1G7h44nPj9qQx6QsqWKVMiw?pwd=731v | `731v` |
 
 网盘里的目录结构（每个新版本一个文件夹）：
 
