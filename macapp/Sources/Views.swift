@@ -156,6 +156,22 @@ struct BootView: View {
 struct TopStrip: View {
     @EnvironmentObject var s: Store
     var body: some View {
+        if s.page == .monitor {
+            // AI 盯盘页的回放 / 实时控件较多：窗口够宽时放在同一行；不够宽（非全屏、小屏）时换到第二行，
+            // 否则整页会被撑得比窗口还宽，居中后左右两侧都被裁掉
+            ViewThatFits(in: .horizontal) {
+                strip(controls: true)
+                VStack(alignment: .trailing, spacing: 8) {
+                    strip(controls: false)
+                    ControlBar()
+                }
+            }
+        } else {
+            strip(controls: false)
+        }
+    }
+
+    func strip(controls: Bool) -> some View {
         HStack(spacing: 10) {
             Picker("", selection: Binding(get: { s.page }, set: { s.page = $0 })) {
                 Text("统计").tag(Page.dashboard)
@@ -176,7 +192,7 @@ struct TopStrip: View {
                 .labelsHidden().frame(width: 104).help("股票池：按成交额从大到小")
             }
             Spacer(minLength: 8)
-            if s.page == .monitor { ControlBar() }
+            if controls { ControlBar() }
             MobileButton()
             Picker("", selection: Binding(get: { s.appearance }, set: { s.setAppearance($0) })) {
                 Text("深色").tag("dark"); Text("浅色").tag("light"); Text("跟随系统").tag("system")
